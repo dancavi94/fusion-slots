@@ -351,8 +351,10 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
 .sym-J { background: radial-gradient(circle at 30% 20%, #2a1848, #0e0818); }
 .sym-J .gem { background: linear-gradient(145deg, #d4b4ff, #7c3aed 45%, #3b0764); }
 
+/* El pulso va y vuelve una vez por cada presentación de línea:
+   medio ciclo de ida + medio de vuelta = --win-anim-duration. */
 .cell.win .sym {
-  animation: winPulse 0.7s ease-in-out infinite alternate;
+  animation: winPulse calc(var(--win-anim-duration, 3.04s) / 2) ease-in-out infinite alternate;
   z-index: 2;
 }
 @keyframes winPulse {
@@ -792,6 +794,12 @@ const CONFIG = {
   bigWinAt: 15,
   megaWinAt: 50,
 
+  /* Duración de referencia de la animación de premio (segundos).
+     Es la duración del clip del Wild (≈3.04 s). Cada línea ganadora se muestra
+     este tiempo, y el pulso de los símbolos sin video dura lo mismo.
+     Si el video ya cargó sus metadatos, se usa video.duration. */
+  winAnimDuration: 3.04,
+
   /* Símbolos. image: null por ahora; si pones una ruta, se usa <img> en lugar del distintivo. */
   symbols: {
     // image: icono fijo. winVideo: clip que se reproduce cuando esta celda forma parte
@@ -885,6 +893,8 @@ const state = {
   lineWins: [],
   winCycle: 0,
   winTimer: null,
+  winAnimToken: 0,     // cambia al empezar otra presentación o un giro: cancela esperas pendientes
+  shownHighlight: 0,   // índice de línea mostrada, o -1 si se muestran todas
   features: [], // gancho v2: scatters / bonus / fusión
 };
 
@@ -1151,7 +1161,8 @@ function animateReel(reel, resultCol, travel, duration) {
 
 /* ---------- Presentación de premios ---------- */
 function clearWins() {
-  if (state.winTimer) { clearInterval(state.winTimer); state.winTimer = null; }
+  if (state.winTimer) { clearTimeout(state.winTimer); state.winTimer = null; }
+  state.winAnimToken++;
   state.lineWins = [];
   state.winCycle = 0;
   $("win-overlay").innerHTML = "";
@@ -1311,14 +1322,14 @@ function ensureWinVideo(symEl, def) {
   v.className = "sym-win-video";
   v.muted = true;
   v.defaultMuted = true;
-  v.loop = true;
-  v.autoplay = true;
+  // Sin loop: cada presentación de línea reproduce el clip una vez, desde 0.
+  v.loop = false;
+  v.autoplay = false;
   v.playsInline = true;
   v.preload = "auto";
   v.setAttribute("muted", "");
   v.setAttribute("playsinline", "");
   v.setAttribute("webkit-playsinline", "");
-  v.setAttribute("loop", "");
   v.setAttribute("aria-hidden", "true");
   v.disablePictureInPicture = true;
   if (def.image) v.poster = def.image;
@@ -1336,45 +1347,83 @@ function ensureWinVideo(symEl, def) {
   return v;
 }
 
-function playWinVideo(cell) {
-  const symEl = cell.querySelector(".sym");
-  if (!symEl) return;
-  const def = CONFIG.symbols[symEl.dataset.id];
-  if (!def || !def.winVideo) return;
-  const v = ensureWinVideo(symEl, def);
-  symEl.classList.add("playing-win");
-  const p = v.play();
-  if (p && p.catch) p.catch(() => {});
+function allWinVideos() {
+  return [...document.querySelectorAll("video.sym-win-video")];
 }
 
-function stopWinVideo(symEl) {
-  if (!symEl || !symEl.classList.contains("playing-win")) return;
-  symEl.classList.remove("playing-win");
-  const v = symEl.querySelector("video.sym-win-video");
-  if (v) {
+/* Pausa y rebobina TODOS los clips de premio, estén visibles o no.
+   Así un Wild compartido por dos líneas seguidas también vuelve a 0. */
+function resetAllWinVideos() {
+  allWinVideos().forEach((v) => {
     v.pause();
-    try { v.currentTime = 0; } catch (e) {}
-  }
+    try { if (v.currentTime !== 0) v.currentTime = 0; } catch (e) {}
+  });
+  document.querySelectorAll(".sym.playing-win").forEach((s) => s.classList.remove("playing-win"));
 }
 
 function stopAllWinVideos() {
-  document.querySelectorAll(".sym.playing-win").forEach(stopWinVideo);
+  resetAllWinVideos();
 }
 
-/* Reproduce el clip solo en las celdas resaltadas cuyo símbolo tiene winVideo.
-   Las demás vuelven a la imagen fija. */
-function syncWinVideos(highlightedCells) {
-  const keep = new Set();
-  highlightedCells.forEach((cell) => {
-    const symEl = cell && cell.querySelector(".sym");
-    if (!symEl) return;
-    const def = CONFIG.symbols[symEl.dataset.id];
-    if (def && def.winVideo) keep.add(symEl);
+function waitForMediaEvent(target, event, timeoutMs) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      target.removeEventListener(event, finish);
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    target.addEventListener(event, finish);
   });
-  document.querySelectorAll(".sym.playing-win").forEach((symEl) => {
-    if (!keep.has(symEl)) stopWinVideo(symEl);
+}
+
+/* Deja el clip listo en 0 y con datos suficientes para arrancar sin tirones. */
+async function prepareVideoAtStart(v) {
+  v.pause();
+  if (v.readyState < 1) await waitForMediaEvent(v, "loadedmetadata", 2500);
+  if (v.currentTime > 0.001 || v.seeking) {
+    const seeked = waitForMediaEvent(v, "seeked", 1200);
+    try { v.currentTime = 0; } catch (e) {}
+    await seeked;
+  }
+  if (v.readyState < 3) await waitForMediaEvent(v, "canplay", 2500);
+}
+
+/* Duración de referencia: la del clip del Wild si ya se conoce; si no, CONFIG.winAnimDuration. */
+function getWinAnimDuration() {
+  for (const v of allWinVideos()) {
+    if (isFinite(v.duration) && v.duration > 0) return v.duration;
+  }
+  if (probeVideo && isFinite(probeVideo.duration) && probeVideo.duration > 0) return probeVideo.duration;
+  return CONFIG.winAnimDuration;
+}
+
+let probeVideo = null;
+function probeWinVideoDuration() {
+  const def = CONFIG.symbols.wild;
+  if (!def || !def.winVideo) return;
+  probeVideo = document.createElement("video");
+  probeVideo.preload = "metadata";
+  probeVideo.muted = true;
+  probeVideo.src = def.winVideo.mp4 || def.winVideo.webm;
+  probeVideo.addEventListener("loadedmetadata", () => {
+    document.documentElement.style.setProperty("--win-anim-duration", getWinAnimDuration() + "s");
   });
-  keep.forEach((symEl) => playWinVideo(symEl.parentElement));
+}
+
+function nextFrame() {
+  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+}
+
+/* Reinicia el pulso CSS de las celdas ganadoras para que empiece junto con el clip. */
+function restartPulse(cells) {
+  const syms = cells.map((c) => c.querySelector(".sym")).filter(Boolean);
+  syms.forEach((s) => { s.style.animation = "none"; });
+  void document.body.offsetWidth;
+  syms.forEach((s) => { s.style.animation = ""; });
 }
 
 function pulseSymbols(winOrWins) {
@@ -1385,39 +1434,104 @@ function pulseSymbols(winOrWins) {
     // Solo las celdas que forman la combinación (prefijo de la línea), no las 5.
     win.pattern.slice(0, win.kind).forEach((row, reel) => {
       const cell = visibleCell(row, reel);
-      if (cell) { cell.classList.add("win"); highlighted.push(cell); }
+      if (cell) {
+        if (!cell.classList.contains("win")) cell.classList.add("win");
+        highlighted.push(cell);
+      }
     });
   });
-  syncWinVideos(highlighted);
+  restartPulse(highlighted);
+  return highlighted;
+}
+
+function videoSymsFor(highlightedCells) {
+  const out = [];
+  highlightedCells.forEach((cell) => {
+    const symEl = cell && cell.querySelector(".sym");
+    if (!symEl || out.includes(symEl)) return;
+    const def = CONFIG.symbols[symEl.dataset.id];
+    if (def && def.winVideo) out.push(symEl);
+  });
+  return out;
+}
+
+/* Presenta una línea (highlightIndex >= 0) o todas (-1).
+   1. Cancela el temporizador anterior y pausa + rebobina todos los clips.
+   2. Dibuja marcos, reinicia el pulso.
+   3. Espera a que los clips de esta presentación estén listos en 0.
+   4. Los arranca juntos en el mismo frame.
+   Devuelve el instante (performance.now) en que empezó la reproducción, o null si se canceló. */
+async function presentWins(wins, highlightIndex, token) {
+  if (state.winTimer) { clearTimeout(state.winTimer); state.winTimer = null; }
+  resetAllWinVideos();
+  state.shownHighlight = highlightIndex;
+  drawLines(highlightIndex);
+  const highlighted = pulseSymbols(wins);
+  if (highlightIndex < 0) {
+    const total = wins.reduce((s, w) => s + w.amount, 0);
+    $("line-caption").textContent = wins.length + " líneas  ·  +" + fmt(total);
+  } else {
+    const win = wins[0];
+    $("line-caption").textContent = "Línea " + win.line + "  ·  +" + fmt(win.amount);
+  }
+
+  const syms = videoSymsFor(highlighted);
+  const videos = syms.map((symEl) => ensureWinVideo(symEl, CONFIG.symbols[symEl.dataset.id]));
+  videos.forEach((v) => { v.loop = false; });
+  await Promise.all(videos.map(prepareVideoAtStart));
+  if (token !== state.winAnimToken) return null;
+
+  syms.forEach((symEl) => symEl.classList.add("playing-win"));
+  await nextFrame();
+  if (token !== state.winAnimToken) return null;
+  // Mismo frame para todos: sin await entre un play() y el siguiente.
+  const plays = videos.map((v) => {
+    try { if (v.currentTime !== 0) v.currentTime = 0; } catch (e) {}
+    const p = v.play();
+    return p && p.catch ? p.catch(() => {}) : Promise.resolve();
+  });
+  await Promise.all(plays);
+  if (token !== state.winAnimToken) return null;
+  return performance.now();
+}
+
+/* Programa el siguiente paso cuando haya pasado la duración de referencia
+   desde que empezó esta presentación (startedAt). Si la preparación tardó,
+   se descuenta ese tiempo para no alargar la línea, pero nunca se corta
+   el clip: el tiempo cuenta desde que los clips arrancaron. */
+function scheduleWinStep(fn, token, startedAt) {
+  const durMs = getWinAnimDuration() * 1000;
+  const elapsed = startedAt == null ? 0 : performance.now() - startedAt;
+  const wait = Math.max(0, durMs - elapsed);
+  state.winTimer = setTimeout(() => {
+    state.winTimer = null;
+    if (token !== state.winAnimToken) return;
+    fn();
+  }, wait);
 }
 
 function startWinCycle() {
   if (!state.lineWins.length) return;
-  const show = () => {
-    const i = state.winCycle % state.lineWins.length;
-    const win = state.lineWins[i];
-    if (state.lineWins.length === 1) {
-      drawLines(0);
-      pulseSymbols(win);
-    } else {
-      drawLines(i);
-      pulseSymbols(win);
-    }
-    $("line-caption").textContent = "Línea " + win.line + "  ·  +" + fmt(win.amount);
-    state.winCycle++;
-  };
-  show();
-  if (state.lineWins.length > 1) {
-    state.winTimer = setInterval(show, 1200);
-  }
+  const token = ++state.winAnimToken;
+  state.winCycle = 0;
+  runLineStep(token);
 }
 
-function revealAllWins() {
-  if (!state.lineWins.length) return;
-  drawLines(-1);
-  pulseSymbols(state.lineWins);
-  const total = state.lineWins.reduce((s, w) => s + w.amount, 0);
-  $("line-caption").textContent = state.lineWins.length + " líneas  ·  +" + fmt(total);
+async function runLineStep(token) {
+  if (token !== state.winAnimToken || !state.lineWins.length) return;
+  const i = state.winCycle % state.lineWins.length;
+  const startedAt = await presentWins([state.lineWins[i]], i, token);
+  if (token !== state.winAnimToken || startedAt == null) return;
+  state.winCycle++;
+  // Con una sola línea no hay siguiente: el clip se reproduce completo una vez.
+  if (state.lineWins.length <= 1) return;
+  scheduleWinStep(() => runLineStep(token), token, startedAt);
+}
+
+async function revealAllWins() {
+  if (!state.lineWins.length) return null;
+  const token = ++state.winAnimToken;
+  return presentWins(state.lineWins, -1, token);
 }
 
 function playBigWin(totalWin, bet) {
@@ -1536,9 +1650,15 @@ async function spin(forcedGrid) {
     meter.classList.add("pulse");
     setTimeout(() => meter.classList.remove("pulse"), 450);
     if (ev.totalWin / bet >= CONFIG.bigWinAt) {
-      revealAllWins();
+      const revealToken = state.winAnimToken + 1;
+      const shownAt = await revealAllWins();
       await playBigWin(ev.totalWin, bet);
-      startWinCycle();
+      // La vista de "todas las líneas" también dura el clip completo antes de pasar a la línea 1.
+      if (shownAt != null && revealToken === state.winAnimToken) {
+        const remain = getWinAnimDuration() * 1000 - (performance.now() - shownAt);
+        if (remain > 0) await new Promise((r) => setTimeout(r, remain));
+      }
+      if (revealToken === state.winAnimToken) startWinCycle();
     } else {
       SFX.winChime();
       startWinCycle();
@@ -1624,7 +1744,7 @@ function bindUI() {
     }
   });
   window.addEventListener("resize", () => {
-    if (state.lineWins.length) drawLines((state.winCycle - 1 + state.lineWins.length) % state.lineWins.length);
+    if (state.lineWins.length) drawLines(state.shownHighlight);
   });
 }
 
@@ -1642,6 +1762,7 @@ function init() {
   bindUI();
   updateMeters();
   buildPaytable();
+  probeWinVideoDuration();
 
   const q = debugParams();
   if (q.get("debug") === "paytable") {
@@ -1653,6 +1774,15 @@ function init() {
       ["wild", "wild", "wild", "A", "K"],
       ["Q", "J", "A", "K", "chica4"],
       ["chica2", "chica4", "J", "Q", "wild"],
+    ];
+    setTimeout(() => spin(forced), 250);
+  } else if (q.get("debug") === "multi") {
+    // El Wild de arriba a la izquierda gana en 2 líneas (línea 2 y línea 12, con A),
+    // y además gana una línea sin Wild (línea 3, tres Q abajo).
+    const forced = [
+      ["wild", "A", "A", "K", "Q"],
+      ["J", "A", "K", "J", "chica4"],
+      ["Q", "Q", "Q", "K", "A"],
     ];
     setTimeout(() => spin(forced), 250);
   } else if (q.get("debug") === "board") {
