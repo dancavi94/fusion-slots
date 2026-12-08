@@ -26,6 +26,7 @@
   --ok: #6ee7b7;
   --cell: 62px;
   --gap: 5px;
+  --reel-gap: 6px;     /* hueco horizontal entre rodillos */
   --radius: 16px;
   --font: "Segoe UI", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif;
 }
@@ -178,7 +179,8 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
     #0c0714;
   border-radius: 19px;
   padding: 8px 7px 8px;
-  overflow: hidden;
+  /* visible: la insignia del número de línea puede salir hacia el borde del marco */
+  overflow: visible;
 }
 .fusion-seal {
   position: absolute;
@@ -196,10 +198,22 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
 .reels {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  gap: 6px;
+  gap: var(--reel-gap);
+  container-type: inline-size;
 }
+
+/* Móvil: el tablero usa casi todo el ancho; menos padding exterior y menos borde */
+@media (max-width: 899px) {
+  .cabinet { padding-left: 1px; padding-right: 1px; }
+  .reel-frame { padding: 1.5px; border-radius: 16px; }
+  /* El padding izquierdo interior deja sitio a la insignia del número de línea */
+  .reel-frame-inner { padding: 4px 2px 5px 11px; border-radius: 14px; }
+  :root { --reel-gap: 4px; --gap: 4px; }
+}
+/* Alto = 3 celdas cuadradas (ancho de columna) + 2 huecos verticales.
+   El ancho de columna = (ancho de .reels - 4 huecos) / 5, vía unidades de contenedor. */
 .reel-window {
-  height: calc(var(--cell) * 3 + var(--gap) * 2);
+  height: calc(((100cqw - 4 * var(--reel-gap)) / 5) * 3 + 2 * var(--gap));
   overflow: hidden;
   border-radius: 10px;
   background: #080510;
@@ -213,8 +227,10 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
 }
 .reel-window.spinning { filter: blur(1.6px) brightness(1.05); }
 .reel-window.spinning .reel-strip { transition: none; }
+/* Celda cuadrada: el ancho lo da la columna y la altura lo sigue (aspect-ratio) */
 .cell {
-  height: var(--cell);
+  height: auto;
+  aspect-ratio: 1 / 1;
   width: 100%;
   flex-shrink: 0;
 }
@@ -272,24 +288,8 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
   background: transparent;
 }
 .sym.playing-win .sym-win-video { opacity: 1; }
-/* Degradado inferior sutil para que el nombre se lea sobre la ilustración */
-.sym-img::after {
-  content: "";
-  position: absolute;
-  left: 0; right: 0; bottom: 0;
-  height: 36%;
-  background: linear-gradient(to top, rgba(10, 4, 20, 0.82) 0%, rgba(10, 4, 20, 0.45) 45%, rgba(10, 4, 20, 0) 100%);
-  pointer-events: none;
-  z-index: 2;
-}
-.sym-img .sym-name {
-  position: absolute; bottom: 3px; left: 0; right: 0;
-  text-align: center;
-  z-index: 3;
-  color: #f7f0ff;
-  font-size: 0.5rem;
-  text-shadow: 0 1px 2px rgba(0,0,0,0.9), 0 0 6px rgba(0,0,0,0.7);
-}
+/* Los símbolos con imagen no llevan nombre encima en los rodillos (solo su etiqueta, p. ej. WILD).
+   La tabla de pagos muestra el nombre aparte. */
 .sym-img .sym-tag { z-index: 3; box-shadow: 0 1px 4px rgba(0,0,0,0.5); }
 
 .sym-wild {
@@ -999,7 +999,7 @@ function symbolHTML(id) {
   if (def.image) {
     const src = String(def.image).replace(/"/g, "&quot;");
     const tag = def.kind === "wild" ? `<div class="sym-tag">WILD</div>` : "";
-    return `<div class="sym sym-img sym-${id}" data-id="${id}"><img class="sym-still" alt="${def.name}" src="${src}" draggable="false">${tag}<div class="sym-name">${def.name}</div></div>`;
+    return `<div class="sym sym-img sym-${id}" data-id="${id}"><img class="sym-still" alt="${def.name}" src="${src}" draggable="false">${tag}</div>`;
   }
   if (def.kind === "low") {
     return `<div class="sym sym-letter sym-${id}" data-id="${id}"><div class="gem"><span class="letter">${id}</span></div></div>`;
@@ -1173,6 +1173,26 @@ function cellCenter(row, reel) {
   };
 }
 
+/* Rectángulo de una celda visible, en coordenadas del overlay */
+function cellBox(row, reel) {
+  const wrap = document.querySelector(".reels-wrap");
+  const cell = visibleCell(row, reel);
+  const wr = wrap.getBoundingClientRect();
+  const cr = cell.getBoundingClientRect();
+  return {
+    x: cr.left - wr.left,
+    y: cr.top - wr.top,
+    w: cr.width,
+    h: cr.height,
+  };
+}
+
+/* Líneas estilo casino:
+   - Cada celda que forma la combinación (slice(0, kind)) lleva un marco redondeado
+     del color de la línea, con resplandor.
+   - La línea solo existe como tramos en los huecos entre rodillos y como entrada
+     desde la insignia del número: nunca cruza el interior de una celda.
+   - Después de la última celda de la combinación la línea se detiene. */
 function drawLines(highlightIndex) {
   const svg = $("win-overlay");
   const wrap = document.querySelector(".reels-wrap");
@@ -1180,36 +1200,100 @@ function drawLines(highlightIndex) {
   svg.setAttribute("viewBox", "0 0 " + wr.width + " " + wr.height);
   svg.setAttribute("width", String(wr.width));
   svg.setAttribute("height", String(wr.height));
-  const parts = [];
+
+  // Espacio a la izquierda del overlay hasta el borde de la pantalla.
+  // .reel-frame-inner no recorta (overflow: visible), así la insignia puede
+  // ocupar el borde del marco y el margen exterior sin cortarse.
+  const screenLeft = -wr.left + 1;
+
+  const showAll = highlightIndex < 0;
+  const FRAME_R = 10; // radio de las esquinas del símbolo (.sym border-radius)
+  const frameParts = [];
+  const segParts = [];
+  const badgeParts = [];
+  // Cuántos marcos ya se dibujaron en cada celda (para anidarlos cuando hay varias líneas)
+  const frameCount = {};
+  const badges = []; // {cy, color, label}
+
+  // Trazo con extremos rectos: así el tramo termina justo en el borde del marco
+  // y no se mete dentro de la celda (los extremos redondos sobresaldrían).
+  const seg = (x1, y1, x2, y2, color, active) => {
+    const op = active ? 1 : 0.4;
+    const w = active ? 3 : 2;
+    const line = (width, stroke, o) =>
+      '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) +
+      '" stroke="' + stroke + '" stroke-width="' + width + '" stroke-linecap="butt" opacity="' + o + '"/>';
+    return line(w + 2, "#140814", (op * 0.8).toFixed(2)) + line(w, color, op);
+  };
+
   state.lineWins.forEach((win, idx) => {
     const color = CONFIG.lineColors[(win.line - 1) % CONFIG.lineColors.length];
-    const active = highlightIndex < 0 || idx === highlightIndex;
-    const n = Math.max(3, win.kind || 3);
-    const pts = win.pattern.slice(0, n).map((row, reel) => {
-      const p = cellCenter(row, reel);
-      return p.x.toFixed(1) + "," + p.y.toFixed(1);
-    }).join(" ");
-    const op = active ? 1 : 0.35;
-    const width = active ? 5 : 2.4;
-    // Sin filter url(#id): en file:// el filtro puede ocultar la línea por completo.
-    parts.push(
-      '<polyline points="' + pts + '" fill="none" stroke="#140814" stroke-width="' + (width + 2.4) +
-      '" stroke-linecap="round" stroke-linejoin="round" opacity="' + op + '"/>'
-    );
-    parts.push(
-      '<polyline points="' + pts + '" fill="none" stroke="' + color + '" stroke-width="' + width +
-      '" stroke-linecap="round" stroke-linejoin="round" opacity="' + op + '"/>'
-    );
+    const active = showAll || idx === highlightIndex;
+    // Al recorrer línea por línea solo se dibuja la línea actual; todas juntas solo en "varias líneas"
+    if (!active) return;
+    const n = Math.max(1, Math.min(5, win.kind || 3));
+    const boxes = [];
+    for (let reel = 0; reel < n; reel++) boxes.push(cellBox(win.pattern[reel], reel));
+
+    // Marcos: el trazo va justo por fuera del borde de la celda
+    boxes.forEach((b, reel) => {
+      const key = win.pattern[reel] + "," + reel;
+      const k = frameCount[key] || 0;
+      frameCount[key] = k + 1;
+      // Varias líneas a la vez: un solo marco por celda, justo por fuera.
+      // Los marcos extra hacia dentro tapaban la cara del símbolo.
+      if (k > 0) return;
+      const op = active ? 1 : 0.45;
+      const sw = active ? 2.6 : 1.8;
+      const grow = sw / 2; // positivo = hacia fuera de la celda
+      const x = b.x - grow, y = b.y - grow;
+      const w = b.w + grow * 2, h = b.h + grow * 2;
+      const rx = Math.max(3, FRAME_R + grow);
+      const rect = (width, o) =>
+        '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) +
+        '" rx="' + rx.toFixed(1) + '" fill="none" stroke="' + color + '" stroke-width="' + width + '" opacity="' + o.toFixed(2) + '"/>';
+      // resplandor (sin filtros SVG: en file:// pueden no dibujarse)
+      frameParts.push(rect(sw + 5, op * 0.25));
+      frameParts.push(rect(sw, op));
+    });
+
+    // Tramos entre marcos consecutivos: del borde derecho de una celda al borde izquierdo de la siguiente.
+    for (let reel = 0; reel < boxes.length - 1; reel++) {
+      const a = boxes[reel], b = boxes[reel + 1];
+      segParts.push(seg(a.x + a.w, a.y + a.h / 2, b.x, b.y + b.h / 2, color, active));
+    }
+
     if (active) {
-      const first = cellCenter(win.pattern[0], 0);
-      const r = 8;
-      const lx = Math.max(r + 1, first.x - 22);
-      const ly = first.y;
-      parts.push('<circle cx="' + lx + '" cy="' + ly + '" r="' + r + '" fill="' + color + '" stroke="#140814" stroke-width="1.2"/>');
-      parts.push('<text x="' + lx + '" y="' + (ly + 3.5) + '" text-anchor="middle" font-size="9" font-weight="700" fill="#140814">' + win.line + '</text>');
+      const first = boxes[0];
+      badges.push({ cy: first.y + first.h / 2, color, label: String(win.line), firstX: first.x });
     }
   });
-  svg.innerHTML = parts.join("");
+
+  // Insignias: en el canal izquierdo, completas dentro de la pantalla y pegadas
+  // al marco de la primera celda, sin meterse en el símbolo.
+  const FRAME_OUT = 1.3; // cuánto sobresale el trazo del marco fuera de la celda
+  const firstLeft = badges.length ? Math.min(...badges.map((b) => b.firstX)) : 0;
+  const frameOuter = firstLeft - FRAME_OUT;
+  const gutter = frameOuter - 1 - screenLeft; // ancho útil para la insignia
+  const badgeR = Math.max(5.5, Math.min(8.5, gutter / 2));
+  const used = [];
+  badges.forEach((bd) => {
+    let cy = bd.cy;
+    let guard = 0;
+    while (used.some((u) => Math.abs(u - cy) < badgeR * 2 + 2) && guard++ < 10) cy += badgeR * 2 + 2;
+    used.push(cy);
+    let bx = frameOuter - 1 - badgeR;          // borde derecho junto al marco
+    if (bx - badgeR < screenLeft) bx = screenLeft + badgeR; // no salir de la pantalla
+    // Entrada desde la insignia hasta el borde izquierdo del primer marco
+    const leadFrom = bx + badgeR;
+    const leadTo = bd.firstX - FRAME_OUT;
+    if (leadTo - leadFrom > 0.6) segParts.push(seg(leadFrom, cy, leadTo, bd.cy, bd.color, true));
+    const fs = badgeR >= 8 ? 9 : badgeR >= 6.5 ? 8 : 7;
+    badgeParts.push('<circle cx="' + bx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + badgeR.toFixed(1) + '" fill="' + bd.color + '" stroke="#140814" stroke-width="1.2"/>');
+    badgeParts.push('<text x="' + bx.toFixed(1) + '" y="' + (cy + fs * 0.36).toFixed(1) + '" text-anchor="middle" font-size="' + fs + '" font-weight="700" fill="#140814">' + bd.label + '</text>');
+  });
+
+  svg.innerHTML = segParts.join("") + frameParts.join("") + badgeParts.join("");
 }
 
 function visibleCell(row, reel) {
