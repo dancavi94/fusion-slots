@@ -1179,7 +1179,7 @@ function pulseSymbols(winOrWins) {
   const list = Array.isArray(winOrWins) ? winOrWins : [winOrWins];
   const windows = document.querySelectorAll(".reel-window");
   list.forEach((win) => {
-    win.pattern.forEach((row, reel) => {
+    win.pattern.slice(0, win.kind).forEach((row, reel) => {
       const cells = windows[reel].querySelectorAll(".cell");
       // Tras showGrid solo hay 3 celdas visibles (filas 0,1,2).
       const cell = cells[row] || cells[cells.length - 3 + row];
