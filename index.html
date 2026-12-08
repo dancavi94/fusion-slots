@@ -254,12 +254,43 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
   padding: 1px 4px;
   border-radius: 4px;
 }
-.sym-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.sym-img .sym-name {
-  position: absolute; bottom: 2px; left: 0; right: 0;
-  text-align: center;
-  text-shadow: 0 1px 4px #000;
+.sym-img { background: #120a1e; }
+.sym-img img,
+.sym-img .sym-win-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
+/* Video de premio: encima de la imagen fija, debajo de etiquetas */
+.sym-img .sym-win-video {
+  opacity: 0;
+  pointer-events: none;
+  z-index: 1;
+  background: transparent;
+}
+.sym.playing-win .sym-win-video { opacity: 1; }
+/* Degradado inferior sutil para que el nombre se lea sobre la ilustración */
+.sym-img::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 36%;
+  background: linear-gradient(to top, rgba(10, 4, 20, 0.82) 0%, rgba(10, 4, 20, 0.45) 45%, rgba(10, 4, 20, 0) 100%);
+  pointer-events: none;
+  z-index: 2;
+}
+.sym-img .sym-name {
+  position: absolute; bottom: 3px; left: 0; right: 0;
+  text-align: center;
+  z-index: 3;
+  color: #f7f0ff;
+  font-size: 0.5rem;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.9), 0 0 6px rgba(0,0,0,0.7);
+}
+.sym-img .sym-tag { z-index: 3; box-shadow: 0 1px 4px rgba(0,0,0,0.5); }
 
 .sym-wild {
   background:
@@ -763,7 +794,12 @@ const CONFIG = {
 
   /* Símbolos. image: null por ahora; si pones una ruta, se usa <img> en lugar del distintivo. */
   symbols: {
-    wild:   { id: "wild",   name: "Protagonista", kind: "wild", image: null, pays: [0,0,0,50,250,1000] },
+    // image: icono fijo. winVideo: clip que se reproduce cuando esta celda forma parte
+    // de la combinación ganadora que se está mostrando. Rutas relativas (funcionan en file:// y GitHub Pages).
+    wild:   { id: "wild",   name: "Protagonista", kind: "wild",
+              image: "assets/wild.webp",
+              winVideo: { webm: "assets/wild_win.webm", mp4: "assets/wild_win.mp4" },
+              pays: [0,0,0,50,250,1000] },
     chica1: { id: "chica1", name: "Chica 1",      kind: "high", image: null, pays: [0,0,0,25,100,500] },
     chica2: { id: "chica2", name: "Chica 2",      kind: "high", image: null, pays: [0,0,0,20,75,300] },
     chica3: { id: "chica3", name: "Chica 3",      kind: "high", image: null, pays: [0,0,0,15,50,200] },
@@ -962,7 +998,8 @@ function symbolHTML(id) {
   if (!def) return "";
   if (def.image) {
     const src = String(def.image).replace(/"/g, "&quot;");
-    return `<div class="sym sym-img" data-id="${id}"><img alt="${def.name}" src="${src}"><div class="sym-name">${def.name}</div></div>`;
+    const tag = def.kind === "wild" ? `<div class="sym-tag">WILD</div>` : "";
+    return `<div class="sym sym-img sym-${id}" data-id="${id}"><img class="sym-still" alt="${def.name}" src="${src}" draggable="false">${tag}<div class="sym-name">${def.name}</div></div>`;
   }
   if (def.kind === "low") {
     return `<div class="sym sym-letter sym-${id}" data-id="${id}"><div class="gem"><span class="letter">${id}</span></div></div>`;
@@ -1121,6 +1158,7 @@ function clearWins() {
   $("line-caption").textContent = "";
   $("fx-overlay").classList.remove("show", "mega");
   document.querySelectorAll(".cell.win").forEach((c) => c.classList.remove("win"));
+  stopAllWinVideos();
 }
 
 function cellCenter(row, reel) {
@@ -1174,18 +1212,99 @@ function drawLines(highlightIndex) {
   svg.innerHTML = parts.join("");
 }
 
+function visibleCell(row, reel) {
+  const windowEl = document.querySelectorAll(".reel-window")[reel];
+  const cells = windowEl.querySelectorAll(".cell");
+  // Tras showGrid solo hay 3 celdas visibles (filas 0,1,2).
+  return cells[row] || cells[cells.length - 3 + row];
+}
+
+/* ---------- Video de premio por símbolo (p. ej. Wild) ---------- */
+function ensureWinVideo(symEl, def) {
+  let v = symEl.querySelector("video.sym-win-video");
+  if (v) return v;
+  v = document.createElement("video");
+  v.className = "sym-win-video";
+  v.muted = true;
+  v.defaultMuted = true;
+  v.loop = true;
+  v.autoplay = true;
+  v.playsInline = true;
+  v.preload = "auto";
+  v.setAttribute("muted", "");
+  v.setAttribute("playsinline", "");
+  v.setAttribute("webkit-playsinline", "");
+  v.setAttribute("loop", "");
+  v.setAttribute("aria-hidden", "true");
+  v.disablePictureInPicture = true;
+  if (def.image) v.poster = def.image;
+  // MP4 primero: es el formato más compatible con iPhone Safari.
+  const sources = [];
+  if (def.winVideo.mp4) sources.push([def.winVideo.mp4, "video/mp4"]);
+  if (def.winVideo.webm) sources.push([def.winVideo.webm, "video/webm"]);
+  for (const [src, type] of sources) {
+    const s = document.createElement("source");
+    s.src = src;
+    s.type = type;
+    v.appendChild(s);
+  }
+  symEl.appendChild(v);
+  return v;
+}
+
+function playWinVideo(cell) {
+  const symEl = cell.querySelector(".sym");
+  if (!symEl) return;
+  const def = CONFIG.symbols[symEl.dataset.id];
+  if (!def || !def.winVideo) return;
+  const v = ensureWinVideo(symEl, def);
+  symEl.classList.add("playing-win");
+  const p = v.play();
+  if (p && p.catch) p.catch(() => {});
+}
+
+function stopWinVideo(symEl) {
+  if (!symEl || !symEl.classList.contains("playing-win")) return;
+  symEl.classList.remove("playing-win");
+  const v = symEl.querySelector("video.sym-win-video");
+  if (v) {
+    v.pause();
+    try { v.currentTime = 0; } catch (e) {}
+  }
+}
+
+function stopAllWinVideos() {
+  document.querySelectorAll(".sym.playing-win").forEach(stopWinVideo);
+}
+
+/* Reproduce el clip solo en las celdas resaltadas cuyo símbolo tiene winVideo.
+   Las demás vuelven a la imagen fija. */
+function syncWinVideos(highlightedCells) {
+  const keep = new Set();
+  highlightedCells.forEach((cell) => {
+    const symEl = cell && cell.querySelector(".sym");
+    if (!symEl) return;
+    const def = CONFIG.symbols[symEl.dataset.id];
+    if (def && def.winVideo) keep.add(symEl);
+  });
+  document.querySelectorAll(".sym.playing-win").forEach((symEl) => {
+    if (!keep.has(symEl)) stopWinVideo(symEl);
+  });
+  keep.forEach((symEl) => playWinVideo(symEl.parentElement));
+}
+
 function pulseSymbols(winOrWins) {
   document.querySelectorAll(".cell.win").forEach((c) => c.classList.remove("win"));
   const list = Array.isArray(winOrWins) ? winOrWins : [winOrWins];
-  const windows = document.querySelectorAll(".reel-window");
+  const highlighted = [];
   list.forEach((win) => {
+    // Solo las celdas que forman la combinación (prefijo de la línea), no las 5.
     win.pattern.slice(0, win.kind).forEach((row, reel) => {
-      const cells = windows[reel].querySelectorAll(".cell");
-      // Tras showGrid solo hay 3 celdas visibles (filas 0,1,2).
-      const cell = cells[row] || cells[cells.length - 3 + row];
-      if (cell) cell.classList.add("win");
+      const cell = visibleCell(row, reel);
+      if (cell) { cell.classList.add("win"); highlighted.push(cell); }
     });
   });
+  syncWinVideos(highlighted);
 }
 
 function startWinCycle() {
@@ -1443,14 +1562,22 @@ function init() {
   const q = debugParams();
   if (q.get("debug") === "paytable") {
     openDialog("paytable-modal");
-  } else if (q.get("debug") === "win") {
-    // Forzamos un premio visible (5 Chica 1 en la línea media + 3 Chica 2 arriba) para capturas.
+  } else if (q.get("debug") === "win" || q.get("debug") === "wild") {
+    // Premio forzado con Wilds en la línea superior (línea 2, 3 Wilds).
+    // El Wild de abajo a la derecha NO forma parte de ninguna línea ganadora.
     const forced = [
-      ["chica2","chica2","chica2","A","J"],
-      ["chica1","chica1","chica1","chica1","chica1"],
-      ["chica4","chica3","Q","K","J"],
+      ["wild", "wild", "wild", "A", "K"],
+      ["Q", "J", "A", "K", "chica4"],
+      ["chica2", "chica4", "J", "Q", "wild"],
     ];
     setTimeout(() => spin(forced), 250);
+  } else if (q.get("debug") === "board") {
+    // Tablero quieto con Wilds visibles, sin giro ni premios.
+    showGrid([
+      ["wild", "chica1", "A", "K", "Q"],
+      ["chica2", "K", "wild", "chica3", "J"],
+      ["A", "Q", "chica4", "J", "K"],
+    ]);
   }
 }
 
