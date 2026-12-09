@@ -811,11 +811,15 @@ const CONFIG = {
     chica1: { id: "chica1", name: "Chica 1",      kind: "high", image: null, pays: [0,0,0,25,100,500] },
     chica2: { id: "chica2", name: "Chica 2",      kind: "high", image: null, pays: [0,0,0,20,75,300] },
     chica3: { id: "chica3", name: "Chica 3",      kind: "high", image: null, pays: [0,0,0,15,50,200] },
-    chica4: { id: "chica4", name: "Chica 4",      kind: "high", image: null, pays: [0,0,0,10,40,150] },
+    chica4: { id: "chica4", name: "Chica 4",      kind: "high",
+              image: "assets/chica4.webp",
+              winVideo: { webm: "assets/chica4_win.webm", mp4: "assets/chica4_win.mp4" },
+              pays: [0,0,0,10,40,150] },
     A:      { id: "A",      name: "A",            kind: "low",  image: null, pays: [0,0,0,5,20,80] },
     K:      { id: "K",      name: "K",            kind: "low",  image: null, pays: [0,0,0,5,15,60] },
     Q:      { id: "Q",      name: "Q",            kind: "low",  image: null, pays: [0,0,0,3,10,40] },
-    J:      { id: "J",      name: "J",            kind: "low",  image: null, pays: [0,0,0,3,10,40] },
+    // J se muestra como el moño rosa (icono a juego con Chica 4). Mismo id, mismos pagos y mismo peso: el RTP no cambia.
+    J:      { id: "J",      name: "Moño",         kind: "low",  image: "assets/bow.webp", pays: [0,0,0,3,10,40] },
   },
   symbolOrder: ["wild","chica1","chica2","chica3","chica4","A","K","Q","J"],
 
@@ -895,6 +899,7 @@ const state = {
   winTimer: null,
   winAnimToken: 0,     // cambia al empezar otra presentación o un giro: cancela esperas pendientes
   shownHighlight: 0,   // índice de línea mostrada, o -1 si se muestran todas
+  presentationDuration: 0, // segundos que dura la presentación actual (clip más largo de esa línea)
   features: [], // gancho v2: scatters / bonus / fusión
 };
 
@@ -1392,13 +1397,20 @@ async function prepareVideoAtStart(v) {
   if (v.readyState < 3) await waitForMediaEvent(v, "canplay", 2500);
 }
 
-/* Duración de referencia: la del clip del Wild si ya se conoce; si no, CONFIG.winAnimDuration. */
+/* Duración de referencia general (respaldo): CONFIG.winAnimDuration. */
 function getWinAnimDuration() {
-  for (const v of allWinVideos()) {
-    if (isFinite(v.duration) && v.duration > 0) return v.duration;
-  }
-  if (probeVideo && isFinite(probeVideo.duration) && probeVideo.duration > 0) return probeVideo.duration;
   return CONFIG.winAnimDuration;
+}
+
+/* Duración de una presentación: el clip más largo entre las celdas con video
+   de la(s) línea(s) mostrada(s). Sin clips, CONFIG.winAnimDuration.
+   Así ningún clip se corta aunque los símbolos tengan clips de distinta duración. */
+function presentationDuration(videos) {
+  let best = 0;
+  videos.forEach((v) => {
+    if (isFinite(v.duration) && v.duration > 0) best = Math.max(best, v.duration);
+  });
+  return best > 0 ? best : CONFIG.winAnimDuration;
 }
 
 let probeVideo = null;
@@ -1479,6 +1491,8 @@ async function presentWins(wins, highlightIndex, token) {
   const videos = syms.map((symEl) => ensureWinVideo(symEl, CONFIG.symbols[symEl.dataset.id]));
   videos.forEach((v) => { v.loop = false; });
   await Promise.all(videos.map(prepareVideoAtStart));
+  state.presentationDuration = presentationDuration(videos);
+  document.documentElement.style.setProperty("--win-anim-duration", state.presentationDuration + "s");
   if (token !== state.winAnimToken) return null;
 
   syms.forEach((symEl) => symEl.classList.add("playing-win"));
@@ -1500,7 +1514,7 @@ async function presentWins(wins, highlightIndex, token) {
    se descuenta ese tiempo para no alargar la línea, pero nunca se corta
    el clip: el tiempo cuenta desde que los clips arrancaron. */
 function scheduleWinStep(fn, token, startedAt) {
-  const durMs = getWinAnimDuration() * 1000;
+  const durMs = (state.presentationDuration || getWinAnimDuration()) * 1000;
   const elapsed = startedAt == null ? 0 : performance.now() - startedAt;
   const wait = Math.max(0, durMs - elapsed);
   state.winTimer = setTimeout(() => {
@@ -1655,7 +1669,7 @@ async function spin(forcedGrid) {
       await playBigWin(ev.totalWin, bet);
       // La vista de "todas las líneas" también dura el clip completo antes de pasar a la línea 1.
       if (shownAt != null && revealToken === state.winAnimToken) {
-        const remain = getWinAnimDuration() * 1000 - (performance.now() - shownAt);
+        const remain = (state.presentationDuration || getWinAnimDuration()) * 1000 - (performance.now() - shownAt);
         if (remain > 0) await new Promise((r) => setTimeout(r, remain));
       }
       if (revealToken === state.winAnimToken) startWinCycle();
@@ -1783,6 +1797,15 @@ function init() {
       ["wild", "A", "A", "K", "Q"],
       ["J", "A", "K", "J", "chica4"],
       ["Q", "Q", "Q", "K", "A"],
+    ];
+    setTimeout(() => spin(forced), 250);
+  } else if (q.get("debug") === "chica4") {
+    // Chica 4 gana la línea 3, el Wild gana la línea 9 y el moño (J) gana la línea 15.
+    // La línea 17 (tres A) también paga.
+    const forced = [
+      ["chica4", "chica4", "chica3", "chica1", "wild"],
+      ["wild", "A", "J", "J", "J"],
+      ["chica4", "wild", "wild", "chica3", "J"],
     ];
     setTimeout(() => spin(forced), 250);
   } else if (q.get("debug") === "board") {
