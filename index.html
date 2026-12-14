@@ -809,7 +809,10 @@ const CONFIG = {
               winVideo: { webm: "assets/wild_win.webm", mp4: "assets/wild_win.mp4" },
               pays: [0,0,0,50,250,1000] },
     chica1: { id: "chica1", name: "Chica 1",      kind: "high", image: null, pays: [0,0,0,25,100,500] },
-    chica2: { id: "chica2", name: "Chica 2",      kind: "high", image: null, pays: [0,0,0,20,75,300] },
+    chica2: { id: "chica2", name: "Chica 2",      kind: "high",
+              image: "assets/chica2.webp",
+              winVideo: { webm: "assets/chica2_win.webm", mp4: "assets/chica2_win.mp4" },
+              pays: [0,0,0,20,75,300] },
     chica3: { id: "chica3", name: "Chica 3",      kind: "high",
               image: "assets/chica3.webp",
               winVideo: { webm: "assets/chica3_win.webm", mp4: "assets/chica3_win.mp4" },
@@ -819,7 +822,8 @@ const CONFIG = {
               winVideo: { webm: "assets/chica4_win.webm", mp4: "assets/chica4_win.mp4" },
               pays: [0,0,0,10,40,150] },
     A:      { id: "A",      name: "A",            kind: "low",  image: null, pays: [0,0,0,5,20,80] },
-    K:      { id: "K",      name: "K",            kind: "low",  image: null, pays: [0,0,0,5,15,60] },
+    // K se muestra como la rosa roja (icono a juego con Chica 2). Mismo id, mismos pagos y mismo peso: el RTP no cambia.
+    K:      { id: "K",      name: "Rosa",         kind: "low",  image: "assets/rose.webp", pays: [0,0,0,5,15,60] },
     // Q se muestra como los lentes de sol negros (icono a juego con Chica 3). Mismo id, mismos pagos y mismo peso: el RTP no cambia.
     Q:      { id: "Q",      name: "Lentes",       kind: "low",  image: "assets/glasses.webp", pays: [0,0,0,3,10,40] },
     // J se muestra como el moño rosa (icono a juego con Chica 4). Mismo id, mismos pagos y mismo peso: el RTP no cambia.
@@ -1819,6 +1823,15 @@ function init() {
       ["chica3", "chica3", "chica4", "chica1", "wild"],
       ["wild", "A", "Q", "Q", "Q"],
       ["chica3", "wild", "wild", "chica4", "Q"],
+    ];
+    setTimeout(() => spin(forced), 250);
+  } else if (q.get("debug") === "chica2") {
+    // Chica 2 gana la línea 3, el Wild gana la línea 9 y la rosa (K) gana la línea 15.
+    // La línea 17 (A con Wilds) también paga.
+    const forced = [
+      ["chica2", "chica2", "chica4", "chica1", "wild"],
+      ["wild", "A", "K", "K", "K"],
+      ["chica2", "wild", "wild", "chica4", "K"],
     ];
     setTimeout(() => spin(forced), 250);
   } else if (q.get("debug") === "board") {
