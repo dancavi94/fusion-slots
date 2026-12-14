@@ -489,6 +489,16 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
 /* La ficha se dispara hacia su chica: destello corto y luego se desvanece */
 .chip.launch { animation: chipLaunch var(--launch, .18s) ease-out both; }
 @keyframes chipLaunch { 40% { transform: scale(1.35); box-shadow: 0 0 0 2px #fff, 0 0 16px var(--chip, #fff); } 100% { transform: scale(1); } }
+.chip.preglow {
+  z-index: 6;
+  overflow: visible;
+  animation: chipPreGlow .8s ease-in-out infinite;
+}
+.chip.preglow img { border-radius: 50%; }
+@keyframes chipPreGlow {
+  0%, 100% { transform: scale(1.15); box-shadow: 0 0 0 2px #fff, 0 0 8px 2px var(--chip, #fff), 0 0 14px 3px var(--chip, #fff); }
+  50%      { transform: scale(1.32); box-shadow: 0 0 0 3px #fff, 0 0 16px 5px var(--chip, #fff), 0 0 30px 9px var(--chip, #fff); }
+}
 .chip.fade { animation: chipFade var(--fade, .3s) ease-in both; }
 @keyframes chipFade { to { opacity: 0; transform: scale(0.4); } }
 /* Capa de rayos de fichas sobre todo el gabinete (no recibe clics) */
@@ -571,8 +581,16 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
 .cm-num { font-size: 0.66rem; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; }
 .cmeter.full .cm-num, .cmeter.fused .cm-num { color: var(--gold); }
 /* A 1 ficha de llenarse: pulso suave en su color */
-.cmeter.near .cframe { animation: nearPulse 1.5s ease-in-out infinite; }
-@keyframes nearPulse { 50% { box-shadow: 0 0 0 1px var(--chip), 0 0 16px var(--chip); } }
+/* A 1 ficha de llenarse: contorno grueso (3.5 px en su color) y brillo exterior más fuerte, sin exagerar */
+.cmeter.near .cframe {
+  border-width: 3.5px;
+  border-color: var(--chip);
+  animation: nearPulse 1.5s ease-in-out infinite;
+}
+@keyframes nearPulse {
+  0%, 100% { box-shadow: 0 0 0 1.5px var(--chip), 0 0 12px 2px color-mix(in srgb, var(--chip) 70%, transparent); }
+  50%      { box-shadow: 0 0 0 3px var(--chip), 0 0 22px 6px var(--chip), 0 0 36px 8px color-mix(in srgb, var(--chip) 55%, transparent); }
+}
 /* Lleno (en cola) o fusionándose: brillo fuerte en su color */
 .cmeter.full .cframe, .cmeter.fusing .cframe { animation: fullGlow .7s ease-in-out infinite alternate; }
 @keyframes fullGlow {
@@ -1190,7 +1208,8 @@ const CONFIG = {
      de su chica; el medidor sube +1 cuando el rayo llega y la ficha se desvanece. Corren en paralelo
      con la primera línea ganadora, sin tocar los tiempos de los clips. Tiempos en ms. */
   chipFx: {
-    startDelay: 150,   // espera tras parar los rodillos (deja ver las fichas)
+    startDelay: 150,   // espera tras parar los rodillos, antes del brillo previo
+    preGlow: 2500,     // antes de los rayos, todas las fichas brillan/pulsan para poder contarlas
     travel: 380,       // lo que tarda el rayo en llegar al marco
     stagger: 200,      // separación entre rayos (150–250 ms se leen como rayos distintos)
     fadeDelay: 120,    // tras salir el rayo, espera antes de desvanecer la ficha
@@ -2290,6 +2309,12 @@ function chipArrived(chip) {
 async function applyChips(chips) {
   const fx = CONFIG.chipFx;
   await sleep(fx.startDelay);
+  // Brillo previo: todas las fichas pulsan a la vez en el color de su chica (no toca las líneas ganadoras)
+  if (fx.preGlow > 0) {
+    chips.forEach((chip) => { if (chip.el) chip.el.classList.add("preglow"); });
+    await sleep(fx.preGlow);
+    chips.forEach((chip) => { if (chip.el) chip.el.classList.remove("preglow"); });
+  }
   const shots = chips.map((chip, i) => sleep(i * fx.stagger).then(() => shootChipBeam(chip)));
   await Promise.all(shots);
   document.querySelectorAll(".chip").forEach((el) => setTimeout(() => el.remove(), fx.fade + 100));
