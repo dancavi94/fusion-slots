@@ -771,6 +771,40 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
 }
 .fusion-help { font-size: 0.75rem; color: var(--muted); margin: 0 0 8px; line-height: 1.45; }
 
+/* ---- Galería de chicas (ventana al tocar un marco del escenario) ---- */
+.cframe, .ws-frame { cursor: pointer; }
+#gallery-modal { width: min(380px, calc(100vw - 24px)); border-color: color-mix(in srgb, var(--gal, #9b5cff) 60%, transparent); }
+.gal-body { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 14px 16px 18px; }
+.gal-portrait {
+  position: relative;
+  width: min(230px, 62vw);
+  aspect-ratio: 2 / 3;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 3px solid var(--gal, #9b5cff);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--gal, #9b5cff) 55%, transparent);
+  background: #120a1e;
+}
+.gal-portrait img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gal-acc { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; }
+.gal-acc img { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; border: 2px solid var(--gal, #9b5cff); }
+.gal-acc span { color: var(--muted); }
+.gal-pays { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gal-pays.single { grid-template-columns: 1fr; }
+.gal-card { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 8px 10px; }
+.gal-card.fusion { border-color: rgba(255,213,106,0.55); background: rgba(255,213,106,0.07); }
+.gal-card h3 { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 4px; }
+.gal-card.fusion h3 { color: var(--gold); }
+.gal-card div { display: flex; justify-content: space-between; font-size: 0.86rem; font-variant-numeric: tabular-nums; }
+.gal-card b { color: var(--gold); white-space: nowrap; }
+.gal-card small { font-size: 0.72rem; font-weight: 600; color: var(--muted); }
+.gal-meter { width: 100%; display: flex; align-items: center; gap: 10px; }
+.gal-meter .cm-bar { height: 10px; }
+.gal-meter .cm-bar i { background: var(--gal, #9b5cff); }
+.gal-meter .n { font-weight: 800; font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: right; }
+.gal-note { font-size: 0.76rem; color: var(--muted); text-align: center; line-height: 1.4; }
+.gal-extra:empty { display: none; }
+
 /* ---- Big win overlay ---- */
 .cabinet { position: relative; }
 .fx-overlay {
@@ -1113,6 +1147,14 @@ dialog::backdrop { background: rgba(4,2,10,0.78); }
   </div>
 </dialog>
 
+<dialog id="gallery-modal" aria-labelledby="gallery-title">
+  <div class="dlg-head">
+    <h2 id="gallery-title">Chica</h2>
+    <button class="close-btn" type="button" data-close="gallery-modal" aria-label="Cerrar">×</button>
+  </div>
+  <div class="gal-body" id="gallery-body"></div>
+</dialog>
+
 <dialog id="confirm-modal" aria-labelledby="confirm-title">
   <div class="dlg-head">
     <h2 id="confirm-title">Reiniciar créditos</h2>
@@ -1132,7 +1174,8 @@ dialog::backdrop { background: rgba(4,2,10,0.78); }
 /* =============================================================================
    Fusion Slots v1 — juego base (créditos de entretenimiento, sin dinero real)
    Incluye fichas por chica, medidores y giros gratis de Fusión (arte provisional).
-   El código deja ganchos (features, symbol.image, symbolSet) para agregarlos.
+   El código deja ganchos (features, symbol.image, symbolSet) para agregarlos. No hay scatters:
+   los giros gratis solo se activan con los medidores de las chicas.
    ============================================================================= */
 
 const CONFIG = {
@@ -1174,6 +1217,15 @@ const CONFIG = {
   freeSpins: 20,       // giros gratis por sesión de Fusión (misma apuesta, sin costo)
   // Durante los giros gratis, la chica activada paga como el Wild
   fusionPays: [0,0,0,50,250,1000],
+  /* Giros gratis automáticos: tras cada giro gratis, el siguiente sale solo.
+     La espera se cuenta desde que paran los rodillos. Si hubo premio, además se espera a que termine
+     la primera línea mostrada (o la vista de todas las líneas y el gran premio), para no cortar clips.
+     Si hay una ventana abierta (galería, tabla de pagos, configuración), el siguiente giro espera a que se cierre. */
+  freeSpinAuto: true,
+  freeSpinAutoDelay: 2500,  // ms desde que paran los rodillos hasta el siguiente giro gratis
+  freeSpinStartDelay: 900,  // ms tras cerrar el aviso de inicio antes del primer giro gratis
+  freeSpinIntroTime: 2600,  // ms que se muestra el aviso de inicio antes de cerrarse solo (0 = no se cierra solo)
+
   /* Si se llenan 2 o más medidores en el mismo giro, cada chica tiene su propia secuencia de Fusión
      y sus propios giros gratis, una tras otra (orden Chica 1 → 4). La fusión simultánea queda pendiente. */
   fusionMode: "sequential",
@@ -1331,12 +1383,14 @@ const state = {
   winAnimToken: 0,     // cambia al empezar otra presentación o un giro: cancela esperas pendientes
   shownHighlight: 0,   // índice de línea mostrada, o -1 si se muestran todas
   presentationDuration: 0, // segundos que dura la presentación actual (clip más largo de esa línea)
-  features: [], // gancho v2: scatters / bonus / fusión
+  features: [], // gancho para funciones futuras
   meters: { chica1: 0, chica2: 0, chica3: 0, chica4: 0 }, // fichas acumuladas por chica
   fs: null,            // sesión de giros gratis: { total, left, fused: [ids], won, multiplierIndex }
   debugChips: null,    // fichas forzadas para el siguiente giro (parámetros debug)
   wildState: "idle",   // idle | excited | happy | sad (reacción de la Wild al centro)
   fusionBusy: false,   // true mientras corre una secuencia de fusión o separación
+  fsAutoTimer: null,   // temporizador del siguiente giro gratis automático
+  fsAutoPending: false,
 };
 
 const CHICA_IDS = ["chica1", "chica2", "chica3", "chica4"];
@@ -1529,7 +1583,7 @@ function evaluateGrid(grid) {
     }
   }
   const totalWin = lineWins.reduce((s, w) => s + w.amount, 0);
-  // gancho v2: aquí se contarían scatters / bonus y se llenaría `features`
+  // gancho: aquí se podrían evaluar funciones futuras y llenar `features`
   return { lineWins, totalWin, features: [] };
 }
 
@@ -1981,7 +2035,11 @@ async function presentWins(wins, highlightIndex, token) {
   });
   await Promise.all(plays);
   if (token !== state.winAnimToken) return null;
-  return performance.now();
+  const startedAt = performance.now();
+  if (state.fsFirstLine && state.fsFirstLine.pending && highlightIndex >= 0) {
+    state.fsFirstLine = { pending: false, startedAt, durMs: state.presentationDuration * 1000 };
+  }
+  return startedAt;
 }
 
 /* Programa el siguiente paso cuando haya pasado la duración de referencia
@@ -2090,7 +2148,7 @@ function updateMeters() {
 
 function canSpinNow() {
   if (state.spinning || state.fusionBusy) return false;
-  if (state.fs) return state.fs.left > 0;
+  if (state.fs) return !CONFIG.freeSpinAuto && state.fs.left > 0; // en automático no hace falta pulsar
   return state.credits >= totalBet();
 }
 
@@ -2110,8 +2168,9 @@ function changeBet(dir) {
   updateMeters();
 }
 
-async function spin(forcedGrid) {
+async function spin(forcedGrid, auto) {
   if (state.spinning || state.fusionBusy) return;
+  if (state.fs && CONFIG.freeSpinAuto && !auto) return; // los giros gratis automáticos no se disparan a mano
   const inFS = !!state.fs;
   if (inFS && state.fs.left <= 0) return;
   const bet = totalBet();
@@ -2137,6 +2196,7 @@ async function spin(forcedGrid) {
     tasks.push(new Promise((res) => setTimeout(() => animateReel(r, col, travel, dur).then(res), 0)));
   }
   await Promise.all(tasks);
+  const reelsStoppedAt = performance.now();
   state.grid = result;
   // Re-render only the 3 visible symbols so pulse math is simple (index 0,1,2)
   showGrid(result);
@@ -2160,9 +2220,11 @@ async function spin(forcedGrid) {
     const meter = $("win-el").parentElement;
     meter.classList.add("pulse");
     setTimeout(() => meter.classList.remove("pulse"), 450);
+    if (inFS) state.fsFirstLine = { pending: true, startedAt: null, durMs: 0 };
     if (ev.totalWin / bet >= CONFIG.bigWinAt) {
       const revealToken = state.winAnimToken + 1;
       const shownAt = await revealAllWins();
+      if (inFS) state.fsFirstLine = { pending: false, startedAt: shownAt, durMs: (state.presentationDuration || getWinAnimDuration()) * 1000 };
       await playBigWin(ev.totalWin, bet);
       // La vista de "todas las líneas" también dura el clip completo antes de pasar a la línea 1.
       if (shownAt != null && revealToken === state.winAnimToken) {
@@ -2186,6 +2248,45 @@ async function spin(forcedGrid) {
   // Al terminar el giro: cada medidor lleno corre su propia secuencia de Fusión + giros gratis, uno tras otro
   if (!inFS && CHICA_IDS.some((id) => state.meters[id] >= CONFIG.meterThreshold)) runFusionQueue();
   if (inFS && state.fs && state.fs.left <= 0) scheduleFreeSpinsSummary(ev.totalWin > 0);
+  else if (inFS && state.fs) scheduleAutoFreeSpin(reelsStoppedAt, ev);
+}
+
+/* ---------- Giros gratis automáticos ---------- */
+function cancelAutoFreeSpin() {
+  if (state.fsAutoTimer) { clearTimeout(state.fsAutoTimer); state.fsAutoTimer = null; }
+  state.fsAutoPending = false;
+}
+function anyDialogOpen() { return !!document.querySelector("dialog[open]"); }
+function scheduleAutoFreeSpin(reelsStoppedAt, ev, minDelay) {
+  if (!CONFIG.freeSpinAuto || !state.fs || state.fs.left <= 0) return;
+  cancelAutoFreeSpin();
+  const delay = minDelay != null ? minDelay : CONFIG.freeSpinAutoDelay;
+  let wait = Math.max(0, delay - (performance.now() - reelsStoppedAt));
+  state.fsAutoPending = true;
+  state.fsAutoWaitLine = !!(ev && ev.totalWin > 0 && minDelay == null);
+  state.fsAutoTimer = setTimeout(() => { state.fsAutoTimer = null; tryAutoFreeSpin(); }, wait);
+}
+function tryAutoFreeSpin() {
+  if (!CONFIG.freeSpinAuto || !state.fsAutoPending) return;
+  if (!state.fs || state.fs.left <= 0) { state.fsAutoPending = false; return; }
+  if (state.spinning || state.fusionBusy) return;
+  // Con una ventana abierta (galería, etc.) se espera a que se cierre
+  if (anyDialogOpen()) { state.fsAutoTimer = setTimeout(() => { state.fsAutoTimer = null; tryAutoFreeSpin(); }, 300); return; }
+  // No cortar la primera línea mostrada: esperar a que su clip termine (las líneas siguientes del ciclo sí pueden cortarse)
+  if (state.fsAutoWaitLine) {
+    const first = state.fsFirstLine;
+    const pending = !first || first.pending;
+    const left = first && first.startedAt != null ? first.startedAt + first.durMs - performance.now() : 0;
+    if (pending || left > 0) { state.fsAutoTimer = setTimeout(() => { state.fsAutoTimer = null; tryAutoFreeSpin(); }, Math.max(60, left)); return; }
+  }
+  state.fsAutoPending = false;
+  spin(null, true);
+}
+function startAutoFreeSpinsSoon() {
+  if (!CONFIG.freeSpinAuto || !state.fs || state.fs.left <= 0) return;
+  // No pisar la espera ya programada tras un giro (p. ej. si el aviso de inicio se cerró tarde)
+  if (state.spinning || state.fsAutoPending) return;
+  scheduleAutoFreeSpin(performance.now(), null, CONFIG.freeSpinStartDelay);
 }
 
 /* ---------- Fichas, medidores y giros gratis ---------- */
@@ -2338,7 +2439,11 @@ function startFreeSpins(id) {
     name + " se fusiona: " + CONFIG.freeSpins + " giros gratis con la misma apuesta. Su símbolo paga como el Wild (3 = " +
     CONFIG.fusionPays[3] + ", 4 = " + CONFIG.fusionPays[4] + ", 5 = " + CONFIG.fusionPays[5] + ")." +
     (queued.length ? " Después sigue " + queued.map((c) => CONFIG.symbols[c].name).join(", ") + "." : "");
-  setTimeout(() => openDialog("fs-start-modal"), 250);
+  setTimeout(() => {
+    openDialog("fs-start-modal");
+    // El aviso se cierra solo; al cerrarse (solo o con el botón) empiezan los giros gratis automáticos
+    if (CONFIG.freeSpinIntroTime > 0) setTimeout(() => closeDialog("fs-start-modal"), CONFIG.freeSpinIntroTime);
+  }, 250);
 }
 
 function scheduleFreeSpinsSummary(hadWin) {
@@ -2639,6 +2744,69 @@ async function runFusionQueue() {
   setWildState("idle");
 }
 
+/* ---------- Galería de chicas ----------
+   Datos de la galería, pensados para ampliarse en versiones futuras (más campos, imágenes, textos).
+   Cada entrada: nombre, retrato, color, accesorio y de dónde salen sus pagos. */
+const GALLERY = {
+  order: ["wild", "chica1", "chica2", "chica3", "chica4"],
+  entries: {
+    wild:   { name: "Wild",    portrait: "portraits.wild",   color: "#ff2ec8", accessory: null,
+              note: "Sustituye a cualquier símbolo y tiene el premio más alto." },
+    chica1: { name: "Chica 1", portrait: "portraits.chica1", colorFrom: "chica1" },
+    chica2: { name: "Chica 2", portrait: "portraits.chica2", colorFrom: "chica2" },
+    chica3: { name: "Chica 3", portrait: "portraits.chica3", colorFrom: "chica3" },
+    chica4: { name: "Chica 4", portrait: "portraits.chica4", colorFrom: "chica4" },
+  },
+  extraHTML: {}, // gancho: contenido adicional por entrada en versiones futuras
+};
+function galleryPortrait(entry) {
+  const [a, b] = entry.portrait.split(".");
+  return b ? CONFIG[a][b] : CONFIG[a];
+}
+function galleryCanOpen() {
+  // No abrir durante un giro ni durante las secuencias de fusión/separación
+  return !state.spinning && !state.fusionBusy;
+}
+function openGallery(id) {
+  const entry = GALLERY.entries[id];
+  if (!entry || !galleryCanOpen() || $("gallery-modal").open) return;
+  const isWild = id === "wild";
+  const info = isWild ? null : CONFIG.chicas[id];
+  const color = isWild ? entry.color : info.color;
+  const def = CONFIG.symbols[id];
+  const m = multiplier();
+  const payRows = (pays) => [3, 4, 5].map((n) => `<div><span>${n} iguales</span><b>${pays[n]} <small>(${fmt(pays[n] * m)} cr.)</small></b></div>`).join("");
+  $("gallery-modal").style.setProperty("--gal", color);
+  $("gallery-title").textContent = entry.name;
+  let html = `<div class="gal-portrait"><img src="${galleryPortrait(entry)}" alt="${entry.name}" draggable="false"></div>`;
+  if (info) {
+    html += `<div class="gal-acc"><img src="${info.icon}" alt="${info.accessory}" draggable="false"><span>Accesorio:</span><b>${info.accessory}</b></div>`;
+  }
+  html += `<div class="gal-pays${isWild ? " single" : ""}"><div class="gal-card"><h3>Premios</h3>${payRows(def.pays)}</div>`;
+  if (!isWild) html += `<div class="gal-card fusion"><h3>Fusión</h3>${payRows(CONFIG.fusionPays)}</div>`;
+  html += `</div>`;
+  if (!isWild) {
+    const T = CONFIG.meterThreshold;
+    const v = Math.min(T, state.meters[id] || 0);
+    const fused = isFused(id);
+    html += `<div class="gal-meter"><span>Medidor</span><div class="cm-bar"><i style="width:${fused ? 100 : (v / T) * 100}%"></i></div><span class="n">${fused ? "FUSIÓN" : v + "/" + T}</span></div>`;
+  } else if (entry.note) {
+    html += `<p class="gal-note">${entry.note}</p>`;
+  }
+  html += `<div class="gal-extra">${GALLERY.extraHTML[id] || ""}</div>`;
+  $("gallery-body").innerHTML = html;
+  openDialog("gallery-modal");
+}
+function bindGallery() {
+  $("chica-stage").addEventListener("click", (ev) => {
+    const meter = ev.target.closest(".cmeter[data-chica]");
+    if (meter) { openGallery(meter.dataset.chica); return; }
+    if (ev.target.closest("#wild-stage")) openGallery("wild");
+  });
+  // Tocar fuera de la ventana (en el fondo) la cierra
+  $("gallery-modal").addEventListener("click", (ev) => { if (ev.target === $("gallery-modal")) closeDialog("gallery-modal"); });
+}
+
 /* ---------- Tabla de pagos ---------- */
 function buildPaytable() {
   const grid = $("pay-grid");
@@ -2716,6 +2884,8 @@ function bindUI() {
     el.addEventListener("change", () => setDifficulty(el.value));
   });
   $("btn-fs-start").addEventListener("click", () => closeDialog("fs-start-modal"));
+  $("fs-start-modal").addEventListener("close", () => startAutoFreeSpinsSoon());
+  bindGallery();
   $("btn-fs-end").addEventListener("click", () => closeDialog("fs-end-modal"));
   // Cerrar el resumen (botón o Esc) termina la sesión de giros gratis
   $("fs-end-modal").addEventListener("close", finishFreeSpins);
@@ -2780,6 +2950,8 @@ function init() {
   probeWinVideoDuration();
   // Sesión de giros gratis terminada pero sin resumen (p. ej. recargó la página)
   if (state.fs && state.fs.left <= 0) setTimeout(showFreeSpinsSummary, 300);
+  // Sesión de giros gratis a medias al recargar: continuar en automático
+  else if (state.fs && state.fs.left > 0) setTimeout(startAutoFreeSpinsSoon, 800);
   // Medidores llenos sin sesión (p. ej. recargó a mitad de la secuencia): retomar la fila de fusiones
   else if (!state.fs && !dbg && CHICA_IDS.some((id) => state.meters[id] >= CONFIG.meterThreshold)) setTimeout(runFusionQueue, 600);
 
