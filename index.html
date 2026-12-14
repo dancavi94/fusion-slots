@@ -466,6 +466,154 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
   letter-spacing: 0.03em;
 }
 
+/* ---- Fichas, medidores de chicas y giros gratis (arte provisional) ---- */
+.cell { position: relative; }
+.chip {
+  position: absolute;
+  right: 3px; bottom: 3px;
+  width: 42%;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  z-index: 5;
+  background: #140a20;
+  border: 2.5px solid var(--chip, #fff);
+  box-shadow: 0 0 0 1.5px rgba(0,0,0,0.6), 0 0 9px var(--chip, #fff);
+  overflow: hidden;
+  pointer-events: none;
+  animation: chipIn .35s ease-out both;
+}
+.chip img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.chip.hit { animation: chipHit .5s ease-in-out 2; }
+@keyframes chipIn { from { transform: scale(0); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes chipHit { 50% { transform: scale(1.3); box-shadow: 0 0 0 2px #fff, 0 0 16px var(--chip, #fff); } }
+
+.feature-panel {
+  background: linear-gradient(180deg, #1a1028, #120a1c);
+  border: 1px solid rgba(255,255,255,0.07);
+  border-radius: 14px;
+  padding: 7px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.chica-meters {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+  align-items: end;
+}
+.cmeter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.cm-face {
+  position: relative;
+  width: 46px; height: 46px;
+  border-radius: 50%;
+  border: 2.5px solid var(--chip, #888);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--chip, #888) 45%, transparent);
+  background: #120a1e;
+}
+.cm-face > img:first-child { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.cm-acc {
+  position: absolute;
+  right: -6px; bottom: -4px;
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid var(--chip, #888);
+  object-fit: cover;
+  background: #120a1e;
+}
+.cm-bar {
+  width: 100%;
+  max-width: 64px;
+  height: 7px;
+  border-radius: 99px;
+  background: rgba(255,255,255,0.08);
+  overflow: hidden;
+}
+.cm-bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--chip, #888);
+  border-radius: 99px;
+  transition: width .45s ease-out;
+}
+.cm-num { font-size: 0.68rem; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1; }
+.cmeter.full .cm-num, .cmeter.fused .cm-num { color: var(--gold); }
+.cmeter.fused .cm-face { border-color: var(--gold); box-shadow: 0 0 12px rgba(255,213,106,0.9); }
+.cmeter.fused .cm-bar i { background: linear-gradient(90deg, var(--gold), #fff3c4); }
+.cmeter.bump .cm-face { animation: meterBump .45s ease-in-out; }
+@keyframes meterBump { 50% { transform: scale(1.15); } }
+.cm-wild .cm-face { width: 54px; height: 54px; border-color: var(--magenta); --chip: var(--magenta); }
+.cm-wild .cm-num { color: var(--magenta); letter-spacing: 0.08em; }
+/* Móvil: las 4 chicas en fila y la Wild al lado. Escritorio: 2 a cada lado y la Wild al centro. */
+@media (max-width: 899px) { .cm-wild { order: 9; } }
+/* Escritorio: compactar un poco para que el panel quepa sin desplazamiento en 1280×800 */
+@media (min-width: 900px) {
+  .cabinet { padding-top: 8px; padding-bottom: 8px; gap: 7px; }
+  .spin-wrap { padding: 0; }
+  .spin-btn { height: 54px; }
+  .feature-panel { padding: 5px 6px; gap: 4px; }
+  .fs-banner { padding: 3px 9px; }
+  .cm-face { width: 42px; height: 42px; }
+  .cm-wild .cm-face { width: 48px; height: 48px; }
+}
+
+.fs-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 9px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(255,213,106,0.18), rgba(255,46,200,0.12));
+  border: 1px solid rgba(255,213,106,0.5);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.fs-banner[hidden] { display: none; }
+.fs-title { color: var(--gold); letter-spacing: 0.08em; }
+.fs-banner b { color: var(--gold); font-variant-numeric: tabular-nums; }
+.fs-fused { display: flex; gap: 3px; }
+.fs-fused img { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--gold); object-fit: cover; }
+.cabinet.fs-mode .reel-frame { box-shadow: 0 0 0 2px rgba(255,213,106,0.75), 0 0 26px rgba(255,213,106,0.35); }
+.cabinet.fs-mode .spin-btn { background: linear-gradient(90deg, #ffd56a, #fff1b8 50%, #ffb347); }
+
+/* Versión FUSIÓN de una chica (solo durante giros gratis): borde y tinte dorados, sin texto */
+.sym.fused {
+  border: 2px solid #ffd56a;
+  box-shadow: inset 0 0 0 1px #fff3c4, 0 0 10px rgba(255,213,106,0.85);
+}
+.sym.fused::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    radial-gradient(circle at 50% 45%, transparent 52%, rgba(255,196,60,0.5) 100%),
+    linear-gradient(180deg, rgba(255,213,106,0.16), rgba(255,150,40,0.12));
+}
+
+.small-dlg { width: min(380px, calc(100vw - 24px)); }
+.fs-dlg { text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.fs-dlg p { font-size: 0.9rem; line-height: 1.4; }
+.fs-dlg .big { font-size: 1.6rem; font-weight: 800; color: var(--gold); }
+.fs-faces { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.fs-faces .sym { width: 72px; height: 72px; }
+.fs-go {
+  height: 46px; padding: 0 22px; border-radius: 999px;
+  font-weight: 800; letter-spacing: 0.06em; color: #140814;
+  background: linear-gradient(90deg, #ffd56a, #fff1b8 50%, #ffb347);
+}
+.fusion-help { font-size: 0.75rem; color: var(--muted); margin: 0 0 8px; line-height: 1.45; }
+
 /* ---- Big win overlay ---- */
 .cabinet { position: relative; }
 .fx-overlay {
@@ -687,6 +835,16 @@ dialog::backdrop { background: rgba(4,2,10,0.78); }
       <div class="line-caption" id="line-caption"></div>
     </div>
   </div>
+  <section class="feature-panel" id="feature-panel" aria-label="Medidores de fichas">
+    <div class="fs-banner" id="fs-banner" hidden>
+      <span class="fs-title">GIROS GRATIS</span>
+      <span class="fs-fused" id="fs-fused"></span>
+      <span>Quedan <b id="fs-left">20</b>/<span id="fs-total">20</span></span>
+      <span>Ganado <b id="fs-won">0</b></span>
+    </div>
+    <div class="chica-meters" id="chica-meters"></div>
+  </section>
+
   <div class="fx-overlay" id="fx-overlay">
     <div class="fx-card">
       <div class="fx-title" id="fx-title">Gran premio</div>
@@ -730,6 +888,9 @@ dialog::backdrop { background: rgba(4,2,10,0.78); }
       Los créditos mostrados usan tu apuesta actual.
     </p>
     <div class="pay-grid" id="pay-grid"></div>
+    <h3 class="section-title">Fichas y Fusión</h3>
+    <p class="fusion-help" id="fusion-help"></p>
+    <div class="pay-grid" id="fusion-grid"></div>
     <h3 class="section-title">20 líneas de pago</h3>
     <div class="lines-grid" id="lines-grid"></div>
   </div>
@@ -761,6 +922,25 @@ dialog::backdrop { background: rgba(4,2,10,0.78); }
   </div>
 </dialog>
 
+<dialog id="fs-start-modal" class="small-dlg" aria-labelledby="fs-start-title">
+  <div class="dlg-head"><h2 id="fs-start-title">¡Fusión!</h2></div>
+  <div class="dlg-body fs-dlg">
+    <div class="fs-faces" id="fs-start-faces"></div>
+    <p id="fs-start-text"></p>
+    <button class="fs-go" id="btn-fs-start" type="button">Empezar giros gratis</button>
+  </div>
+</dialog>
+
+<dialog id="fs-end-modal" class="small-dlg" aria-labelledby="fs-end-title">
+  <div class="dlg-head"><h2 id="fs-end-title">Giros gratis terminados</h2></div>
+  <div class="dlg-body fs-dlg">
+    <div class="fs-faces" id="fs-end-faces"></div>
+    <p id="fs-end-text"></p>
+    <div class="big" id="fs-end-won">0</div>
+    <button class="fs-go" id="btn-fs-end" type="button">Continuar</button>
+  </div>
+</dialog>
+
 <dialog id="confirm-modal" aria-labelledby="confirm-title">
   <div class="dlg-head">
     <h2 id="confirm-title">Reiniciar créditos</h2>
@@ -779,7 +959,7 @@ dialog::backdrop { background: rgba(4,2,10,0.78); }
 
 /* =============================================================================
    Fusion Slots v1 — juego base (créditos de entretenimiento, sin dinero real)
-   Aún no incluye scatter, giros gratis, bonus ni Modo Fusión.
+   Incluye fichas por chica, medidores y giros gratis de Fusión (arte provisional).
    El código deja ganchos (features, symbol.image, symbolSet) para agregarlos.
    ============================================================================= */
 
@@ -799,6 +979,29 @@ const CONFIG = {
      este tiempo, y el pulso de los símbolos sin video dura lo mismo.
      Si el video ya cargó sus metadatos, se usa video.duration. */
   winAnimDuration: 3.04,
+
+  /* ---- Fichas, medidores y giros gratis de Fusión ----
+     Fichas: tras cada giro pagado pueden caer fichas en celdas al azar (no cambian el símbolo
+     ni la evaluación de líneas). Cada ficha suma +1 al medidor de su chica.
+     Con chance 0.30 y extraChance 0.25: 1 ficha 22.5%, 2 fichas 5.6%, 3 fichas 1.9% de los giros
+     (≈0.39 fichas por giro, ≈0.10 por chica). */
+  chips: {
+    chance: 0.30,       // probabilidad por giro pagado de que caiga al menos 1 ficha
+    extraChance: 0.25,  // probabilidad de cada ficha adicional (2.ª, 3.ª…)
+    maxPerSpin: 3,      // máximo de fichas por giro
+    weights: { chica1: 1, chica2: 1, chica3: 1, chica4: 1 }, // reparto entre chicas
+  },
+  // Color y accesorio (mini icono de la ficha) de cada chica
+  chicas: {
+    chica1: { color: "#2fd67b", accessory: "Esmeralda", icon: "assets/emerald.webp" },
+    chica2: { color: "#ff3b5c", accessory: "Rosa",      icon: "assets/rose.webp" },
+    chica3: { color: "#3b8bff", accessory: "Lentes",    icon: "assets/glasses.webp" },
+    chica4: { color: "#ff7ac8", accessory: "Moño",      icon: "assets/bow.webp" },
+  },
+  meterThreshold: 5,   // fichas para llenar un medidor (5 = pruebas)
+  freeSpins: 20,       // giros gratis por sesión de Fusión (misma apuesta, sin costo)
+  // Durante los giros gratis, la chica activada paga como el Wild
+  fusionPays: [0,0,0,50,250,1000],
 
   /* Símbolos. image: null por ahora; si pones una ruta, se usa <img> en lugar del distintivo. */
   symbols: {
@@ -913,7 +1116,15 @@ const state = {
   shownHighlight: 0,   // índice de línea mostrada, o -1 si se muestran todas
   presentationDuration: 0, // segundos que dura la presentación actual (clip más largo de esa línea)
   features: [], // gancho v2: scatters / bonus / fusión
+  meters: { chica1: 0, chica2: 0, chica3: 0, chica4: 0 }, // fichas acumuladas por chica
+  fs: null,            // sesión de giros gratis: { total, left, fused: [ids], won, multiplierIndex }
+  debugChips: null,    // fichas forzadas para el siguiente giro (parámetros debug)
 };
+
+const CHICA_IDS = ["chica1", "chica2", "chica3", "chica4"];
+const isFused = (id) => !!(state.fs && state.fs.fused.includes(id));
+// Tabla de pagos efectiva: la chica fusionada paga como el Wild durante los giros gratis
+const paysFor = (id) => (isFused(id) ? CONFIG.fusionPays : CONFIG.symbols[id].pays);
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => new Intl.NumberFormat("es-MX").format(Math.round(n));
@@ -936,6 +1147,19 @@ function loadState() {
       state.difficulty = data.difficulty;
     }
     if (typeof data.muted === "boolean") state.muted = data.muted;
+    if (data.meters && typeof data.meters === "object") {
+      CHICA_IDS.forEach((id) => {
+        const v = data.meters[id];
+        if (Number.isInteger(v) && v >= 0) state.meters[id] = Math.min(v, CONFIG.meterThreshold);
+      });
+    }
+    const f = data.fs;
+    if (f && Array.isArray(f.fused) && f.fused.length && f.fused.every((id) => CHICA_IDS.includes(id)) &&
+        Number.isInteger(f.left) && Number.isInteger(f.total) && f.left >= 0 && f.left <= f.total) {
+      state.fs = { total: f.total, left: f.left, fused: f.fused.slice(), won: Number(f.won) || 0,
+                   multiplierIndex: Number.isInteger(f.multiplierIndex) ? f.multiplierIndex : state.multiplierIndex };
+      if (state.fs.multiplierIndex >= 0 && state.fs.multiplierIndex < CONFIG.multipliers.length) state.multiplierIndex = state.fs.multiplierIndex;
+    }
   } catch (err) { /* almacenamiento no disponible (p. ej. algunos file://) */ }
 }
 function saveState() {
@@ -945,6 +1169,8 @@ function saveState() {
       multiplierIndex: state.multiplierIndex,
       difficulty: state.difficulty,
       muted: state.muted,
+      meters: state.meters,
+      fs: state.fs,
     }));
   } catch (err) { /* ignore */ }
 }
@@ -1020,13 +1246,16 @@ function silhouette(variant) {
   return `<svg viewBox="0 0 80 90" aria-hidden="true">${hair[variant] || hair.chica1}</svg>`;
 }
 
-function symbolHTML(id) {
+/* opts.plain: sin versión Fusión (tabla de pagos base). opts.fused: forzar versión Fusión. */
+function symbolHTML(id, opts) {
   const def = CONFIG.symbols[id];
   if (!def) return "";
+  const o = opts || {};
+  const fused = o.fused != null ? o.fused : (!o.plain && isFused(id));
   if (def.image) {
     const src = String(def.image).replace(/"/g, "&quot;");
     const tag = def.kind === "wild" ? `<div class="sym-tag">WILD</div>` : "";
-    return `<div class="sym sym-img sym-${id}" data-id="${id}"><img class="sym-still" alt="${def.name}" src="${src}" draggable="false">${tag}</div>`;
+    return `<div class="sym sym-img sym-${id}${fused ? " fused" : ""}" data-id="${id}"><img class="sym-still" alt="${def.name}" src="${src}" draggable="false">${tag}</div>`;
   }
   if (def.kind === "low") {
     return `<div class="sym sym-letter sym-${id}" data-id="${id}"><div class="gem"><span class="letter">${id}</span></div></div>`;
@@ -1041,7 +1270,8 @@ function symbolHTML(id) {
    Si la línea empieza con Wilds, se compara el premio de los Wild solos (3 Wild = 50)
    con el de cada símbolo al que los Wild sustituyen. Ej.: Wild Wild Wild Chica 4 X
    -> 3 Wild = 50 contra 4 Chica 4 = 40, así que paga 3 Wild y solo cuentan esas 3 celdas.
-   Wild Wild Wild Chica 1 X -> 3 Wild = 50 contra 4 Chica 1 = 100, así que paga 4 Chica 1. */
+   Wild Wild Wild Chica 1 X -> 3 Wild = 50 contra 4 Chica 1 = 100, así que paga 4 Chica 1.
+   En giros gratis, la chica fusionada usa CONFIG.fusionPays (paysFor). */
 function lineResult(syms) {
   let best = 0, kind = 0, symbol = null;
   let wildCount = 0;
@@ -1055,7 +1285,7 @@ function lineResult(syms) {
       else break;
     }
     if (count >= 3) {
-      const pay = CONFIG.symbols[id].pays[count];
+      const pay = paysFor(id)[count];
       if (pay > best) { best = pay; kind = count; symbol = id; }
     }
   }
@@ -1494,8 +1724,9 @@ function videoSymsFor(highlightedCells) {
    Deja claro qué celdas pagan cuando hay Wilds al inicio de la línea. */
 function winLabel(win) {
   const def = CONFIG.symbols[win.symbol];
-  const name = win.symbol === "wild" ? "WILD" : (def ? def.name : win.symbol);
-  const unit = def ? def.pays[win.kind] : win.pay;
+  let name = win.symbol === "wild" ? "WILD" : (def ? def.name : win.symbol);
+  if (isFused(win.symbol)) name = "Fusión " + name;
+  const unit = def ? paysFor(win.symbol)[win.kind] : win.pay;
   return win.kind + " " + name + " ×" + fmt(unit);
 }
 
@@ -1616,17 +1847,19 @@ function updateMeters() {
   $("mult-el").textContent = "x" + multiplier();
   $("game-title").textContent = CONFIG.title;
   document.title = CONFIG.title;
-  const canSpin = !state.spinning && state.credits >= totalBet();
+  const canSpin = canSpinNow();
   $("btn-spin").disabled = !canSpin;
-  $("bet-minus").disabled = state.spinning || state.multiplierIndex === 0;
-  $("bet-plus").disabled = state.spinning || state.multiplierIndex === CONFIG.multipliers.length - 1;
+  $("btn-spin").textContent = state.fs ? "GIRO GRATIS" : "GIRAR";
+  const locked = state.spinning || !!state.fs; // en giros gratis la apuesta queda fija
+  $("bet-minus").disabled = locked || state.multiplierIndex === 0;
+  $("bet-plus").disabled = locked || state.multiplierIndex === CONFIG.multipliers.length - 1;
   document.querySelectorAll('input[name="difficulty"]').forEach((el) => {
     el.checked = el.value === state.difficulty;
-    el.disabled = state.spinning;
+    el.disabled = locked;
   });
   $("btn-mute").setAttribute("aria-label", state.muted ? "Activar sonido" : "Silenciar");
   $("icon-sound").style.opacity = state.muted ? "0.4" : "1";
-  if (!state.spinning && state.credits < totalBet()) {
+  if (!state.spinning && !state.fs && state.credits < totalBet()) {
     $("msg-el").className = "msg";
     $("msg-el").textContent = state.credits < CONFIG.lineCount
       ? "Créditos insuficientes. Puedes reiniciar los créditos para seguir jugando."
@@ -1636,15 +1869,21 @@ function updateMeters() {
   }
 }
 
+function canSpinNow() {
+  if (state.spinning) return false;
+  if (state.fs) return state.fs.left > 0;
+  return state.credits >= totalBet();
+}
+
 function setDifficulty(d) {
-  if (state.spinning) return;
+  if (state.spinning || state.fs) return;
   state.difficulty = d;
   saveState();
   updateMeters();
 }
 
 function changeBet(dir) {
-  if (state.spinning) return;
+  if (state.spinning || state.fs) return;
   const next = state.multiplierIndex + dir;
   if (next < 0 || next >= CONFIG.multipliers.length) return;
   state.multiplierIndex = next;
@@ -1654,13 +1893,17 @@ function changeBet(dir) {
 
 async function spin(forcedGrid) {
   if (state.spinning) return;
+  const inFS = !!state.fs;
+  if (inFS && state.fs.left <= 0) return;
   const bet = totalBet();
-  if (!forcedGrid && state.credits < bet) { updateMeters(); return; }
+  if (!inFS && !forcedGrid && state.credits < bet) { updateMeters(); return; }
   getAudio();
   state.spinning = true;
   clearWins();
   state.lastWin = 0;
-  if (!forcedGrid) state.credits -= bet;
+  if (inFS) state.fs.left--;               // giro gratis: no cuesta créditos
+  else if (!forcedGrid) state.credits -= bet;
+  updateFeatureUI();
   $("msg-el").textContent = "";
   saveState();
   updateMeters();
@@ -1683,8 +1926,15 @@ async function spin(forcedGrid) {
   state.lineWins = ev.lineWins;
   state.lastWin = ev.totalWin;
   state.features = ev.features;
+
+  // Fichas: solo en el juego base (no en giros gratis). No tocan el símbolo ni las líneas.
+  const chips = inFS ? [] : rollChips(!!forcedGrid);
+  if (chips.length) placeChips(chips);
+  const chipTask = chips.length ? applyChips(chips) : Promise.resolve();
+
   if (ev.totalWin > 0) {
     state.credits += ev.totalWin;
+    if (inFS) state.fs.won += ev.totalWin;
     updateMeters();
     const meter = $("win-el").parentElement;
     meter.classList.add("pulse");
@@ -1706,9 +1956,165 @@ async function spin(forcedGrid) {
   } else {
     $("line-caption").textContent = "";
   }
+  await chipTask;
+  // Al terminar el giro: los medidores llenos activan juntos una sola sesión de giros gratis
+  if (!inFS) {
+    const full = CHICA_IDS.filter((id) => state.meters[id] >= CONFIG.meterThreshold);
+    if (full.length) startFreeSpins(full);
+  }
   state.spinning = false;
   saveState();
   updateMeters();
+  updateFeatureUI();
+  if (inFS && state.fs && state.fs.left <= 0) scheduleFreeSpinsSummary(ev.totalWin > 0);
+}
+
+/* ---------- Fichas, medidores y giros gratis ---------- */
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function pickChica() {
+  const w = CHICA_IDS.map((id) => CONFIG.chips.weights[id] || 0);
+  let r = Math.random() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < CHICA_IDS.length; i++) { r -= w[i]; if (r < 0) return CHICA_IDS[i]; }
+  return CHICA_IDS[CHICA_IDS.length - 1];
+}
+
+/* Fichas del giro: lista de { row, reel, chica } en celdas distintas.
+   Los tableros debug forzados (?debug=win, chica1…) no reciben fichas, salvo las de state.debugChips. */
+function rollChips(isForcedBoard) {
+  let list;
+  if (state.debugChips) {
+    list = state.debugChips.map((c) => c || pickChica());
+    state.debugChips = null;
+  } else if (isForcedBoard) {
+    return [];
+  } else {
+    const c = CONFIG.chips;
+    let n = 0;
+    if (Math.random() < c.chance) {
+      n = 1;
+      while (n < c.maxPerSpin && Math.random() < c.extraChance) n++;
+    }
+    list = [];
+    for (let i = 0; i < n; i++) list.push(pickChica());
+  }
+  const cells = [];
+  for (let row = 0; row < 3; row++) for (let reel = 0; reel < 5; reel++) cells.push({ row, reel });
+  return list.slice(0, cells.length).map((chica) => {
+    const k = Math.floor(Math.random() * cells.length);
+    const cell = cells.splice(k, 1)[0];
+    return { row: cell.row, reel: cell.reel, chica };
+  });
+}
+
+function placeChips(chips) {
+  chips.forEach((chip) => {
+    const cell = visibleCell(chip.row, chip.reel);
+    if (!cell) return;
+    const info = CONFIG.chicas[chip.chica];
+    const el = document.createElement("div");
+    el.className = "chip";
+    el.dataset.chica = chip.chica;
+    el.style.setProperty("--chip", info.color);
+    el.innerHTML = `<img src="${info.icon}" alt="Ficha ${info.accessory}" draggable="false">`;
+    cell.appendChild(el);
+    chip.el = el;
+  });
+}
+
+/* Paso visual simple: cada ficha resalta y su medidor sube +1 (con tope en el umbral). */
+async function applyChips(chips) {
+  await sleep(450);
+  for (const chip of chips) {
+    if (chip.el) chip.el.classList.add("hit");
+    state.meters[chip.chica] = Math.min(CONFIG.meterThreshold, (state.meters[chip.chica] || 0) + 1);
+    updateFeatureUI();
+    const m = document.querySelector(`.cmeter[data-chica="${chip.chica}"]`);
+    if (m) { m.classList.remove("bump"); void m.offsetWidth; m.classList.add("bump"); }
+    await sleep(220);
+  }
+  saveState();
+  await sleep(400);
+}
+
+function chicaFaces(ids, fused) {
+  return ids.map((id) => symbolHTML(id, { fused })).join("");
+}
+
+function startFreeSpins(ids) {
+  state.fs = { total: CONFIG.freeSpins, left: CONFIG.freeSpins, fused: ids.slice(), won: 0, multiplierIndex: state.multiplierIndex };
+  saveState();
+  updateFeatureUI();
+  const names = ids.map((id) => CONFIG.symbols[id].name);
+  $("fs-start-faces").innerHTML = chicaFaces(ids, true);
+  $("fs-start-text").textContent =
+    (names.length > 1 ? names.slice(0, -1).join(", ") + " y " + names[names.length - 1] + " se fusionan" : names[0] + " se fusiona") +
+    ": " + CONFIG.freeSpins + " giros gratis con la misma apuesta. Su símbolo paga como el Wild (3 = " +
+    CONFIG.fusionPays[3] + ", 4 = " + CONFIG.fusionPays[4] + ", 5 = " + CONFIG.fusionPays[5] + ").";
+  setTimeout(() => openDialog("fs-start-modal"), 350);
+}
+
+function scheduleFreeSpinsSummary(hadWin) {
+  const wait = hadWin ? (state.presentationDuration || getWinAnimDuration()) * 1000 + 200 : 700;
+  setTimeout(showFreeSpinsSummary, wait);
+}
+
+function showFreeSpinsSummary() {
+  if (!state.fs || state.fs.left > 0) return;
+  $("fs-end-faces").innerHTML = chicaFaces(state.fs.fused, true);
+  $("fs-end-text").textContent = "Ganaste en " + state.fs.total + " giros gratis:";
+  $("fs-end-won").textContent = fmt(state.fs.won) + " cr.";
+  openDialog("fs-end-modal");
+}
+
+/* Fin de la sesión: los símbolos vuelven a la normalidad y solo se vacían los medidores que se activaron. */
+function finishFreeSpins() {
+  if (!state.fs || state.fs.left > 0) return;
+  state.fs.fused.forEach((id) => { state.meters[id] = 0; });
+  state.fs = null;
+  saveState();
+  showGrid(state.grid);
+  updateMeters();
+  updateFeatureUI();
+}
+
+function buildChicaMeters() {
+  const item = (id) => {
+    const info = CONFIG.chicas[id];
+    const def = CONFIG.symbols[id];
+    return `<div class="cmeter" data-chica="${id}" style="--chip:${info.color}" title="${def.name} · ${info.accessory}">
+      <div class="cm-face"><img src="${def.image}" alt="${def.name}" draggable="false"><img class="cm-acc" src="${info.icon}" alt="${info.accessory}" draggable="false"></div>
+      <div class="cm-bar"><i></i></div>
+      <div class="cm-num">0/${CONFIG.meterThreshold}</div>
+    </div>`;
+  };
+  // Orden en el DOM: 2 chicas, Wild al centro, 2 chicas (escritorio). En móvil la Wild pasa al final por CSS.
+  $("chica-meters").innerHTML = item("chica1") + item("chica2") +
+    `<div class="cmeter cm-wild" title="Wild"><div class="cm-face"><img src="${CONFIG.symbols.wild.image}" alt="Wild" draggable="false"></div><div class="cm-num">WILD</div></div>` +
+    item("chica3") + item("chica4");
+}
+
+function updateFeatureUI() {
+  const T = CONFIG.meterThreshold;
+  CHICA_IDS.forEach((id) => {
+    const el = document.querySelector(`.cmeter[data-chica="${id}"]`);
+    if (!el) return;
+    const v = Math.min(T, state.meters[id] || 0);
+    const fused = isFused(id);
+    el.querySelector(".cm-bar i").style.width = (fused ? 100 : (v / T) * 100) + "%";
+    el.querySelector(".cm-num").textContent = fused ? "FUSIÓN" : v + "/" + T;
+    el.classList.toggle("full", v >= T);
+    el.classList.toggle("fused", fused);
+  });
+  const on = !!state.fs;
+  $("fs-banner").hidden = !on;
+  $("cabinet").classList.toggle("fs-mode", on);
+  if (on) {
+    $("fs-left").textContent = state.fs.left;
+    $("fs-total").textContent = state.fs.total;
+    $("fs-won").textContent = fmt(state.fs.won);
+    $("fs-fused").innerHTML = state.fs.fused.map((id) => `<img src="${CONFIG.symbols[id].image}" alt="${CONFIG.symbols[id].name}">`).join("");
+  }
 }
 
 /* ---------- Tabla de pagos ---------- */
@@ -1721,8 +2127,23 @@ function buildPaytable() {
       `<span>${n} = <b>${def.pays[n]}</b> <span>(${fmt(def.pays[n] * m)} cr.)</span></span>`
     ).join("");
     const tag = def.kind === "wild" ? `<span class="tag">WILD</span>` : "";
-    return `<article class="pay-card"><div class="thumb">${symbolHTML(id)}</div>
+    return `<article class="pay-card"><div class="thumb">${symbolHTML(id, { plain: true })}</div>
       <div><h3>${def.name}${tag}</h3><div class="pays">${rows}</div></div></article>`;
+  }).join("");
+
+  const fp = CONFIG.fusionPays;
+  $("fusion-help").textContent =
+    "Después de cada giro pagado pueden caer fichas de las chicas en cualquier celda; no cambian el símbolo ni las líneas. " +
+    "Cada ficha suma +1 al medidor de su chica. Al llenar un medidor (" + CONFIG.meterThreshold + " fichas) empiezan " +
+    CONFIG.freeSpins + " giros gratis con la misma apuesta. Durante esos giros, el símbolo de esa chica se vuelve su versión " +
+    "FUSIÓN, el de mayor pago: paga como el Wild (3 = " + fp[3] + ", 4 = " + fp[4] + ", 5 = " + fp[5] + "), y el Wild la sigue sustituyendo. " +
+    "Si se llenan 2 o más medidores en el mismo giro, todas esas chicas se fusionan en la misma sesión. " +
+    "En los giros gratis no caen fichas. Al terminar, solo se vacían los medidores que se activaron.";
+  $("fusion-grid").innerHTML = CHICA_IDS.map((id) => {
+    const def = CONFIG.symbols[id];
+    const rows = [3, 4, 5].map((n) => `<span>${n} = <b>${fp[n]}</b> <span>(${fmt(fp[n] * m)} cr.)</span></span>`).join("");
+    return `<article class="pay-card"><div class="thumb">${symbolHTML(id, { fused: true })}</div>
+      <div><h3>Fusión ${def.name}</h3><div class="pays">${rows}</div></div></article>`;
   }).join("");
 
   const lines = $("lines-grid");
@@ -1772,6 +2193,10 @@ function bindUI() {
   document.querySelectorAll('input[name="difficulty"]').forEach((el) => {
     el.addEventListener("change", () => setDifficulty(el.value));
   });
+  $("btn-fs-start").addEventListener("click", () => closeDialog("fs-start-modal"));
+  $("btn-fs-end").addEventListener("click", () => closeDialog("fs-end-modal"));
+  // Cerrar el resumen (botón o Esc) termina la sesión de giros gratis
+  $("fs-end-modal").addEventListener("close", finishFreeSpins);
   document.querySelectorAll("[data-close]").forEach((btn) => {
     btn.addEventListener("click", () => closeDialog(btn.getAttribute("data-close")));
   });
@@ -1780,7 +2205,7 @@ function bindUI() {
       const open = document.querySelector("dialog[open]");
       if (open) return;
       ev.preventDefault();
-      if (!state.spinning && state.credits >= totalBet()) spin();
+      if (canSpinNow()) spin();
     }
   });
   window.addEventListener("resize", () => {
@@ -1800,11 +2225,38 @@ function init() {
   // Tablero inicial aleatorio (sin cobrar)
   showGrid(randomStopGrid());
   bindUI();
+  buildChicaMeters();
+  const q = debugParams();
+  // Solo para pruebas: ?fsn=3 acorta la sesión de giros gratis
+  const fsn = parseInt(q.get("fsn"), 10);
+  if (fsn > 0) CONFIG.freeSpins = fsn;
+  const dbg = q.get("debug");
+  if (dbg === "meter" || dbg === "fs2" || dbg === "chips") {
+    const T = CONFIG.meterThreshold;
+    state.fs = null;
+    if (dbg === "meter") {
+      // Medidores en 4/5: la siguiente ficha activa los giros gratis. El siguiente giro trae 1 ficha segura.
+      CHICA_IDS.forEach((id) => { state.meters[id] = T - 1; });
+      state.debugChips = [null];
+    } else if (dbg === "fs2") {
+      // Chica 1 y Chica 3 en 4/5 y el siguiente giro trae una ficha de cada una: se llenan las dos juntas.
+      state.meters = { chica1: T - 1, chica2: Math.min(1, T - 1), chica3: T - 1, chica4: Math.min(2, T - 1) };
+      state.debugChips = ["chica1", "chica3"];
+    } else {
+      // Varias fichas a la vez (una de cada chica), con los medidores vacíos.
+      state.meters = { chica1: 0, chica2: 0, chica3: 0, chica4: 0 };
+      state.debugChips = ["chica1", "chica2", "chica3", "chica4"];
+    }
+    saveState();
+    if (dbg !== "meter") setTimeout(() => spin(), 300);
+  }
   updateMeters();
+  updateFeatureUI();
   buildPaytable();
   probeWinVideoDuration();
+  // Sesión de giros gratis terminada pero sin resumen (p. ej. recargó la página)
+  if (state.fs && state.fs.left <= 0) setTimeout(showFreeSpinsSummary, 300);
 
-  const q = debugParams();
   if (q.get("debug") === "paytable") {
     openDialog("paytable-modal");
   } else if (q.get("debug") === "win" || q.get("debug") === "wild") {
