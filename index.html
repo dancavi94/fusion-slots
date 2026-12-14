@@ -486,6 +486,38 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
 .chip.hit { animation: chipHit .5s ease-in-out 2; }
 @keyframes chipIn { from { transform: scale(0); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes chipHit { 50% { transform: scale(1.3); box-shadow: 0 0 0 2px #fff, 0 0 16px var(--chip, #fff); } }
+/* La ficha se dispara hacia su chica: destello corto y luego se desvanece */
+.chip.launch { animation: chipLaunch var(--launch, .18s) ease-out both; }
+@keyframes chipLaunch { 40% { transform: scale(1.35); box-shadow: 0 0 0 2px #fff, 0 0 16px var(--chip, #fff); } 100% { transform: scale(1); } }
+.chip.fade { animation: chipFade var(--fade, .3s) ease-in both; }
+@keyframes chipFade { to { opacity: 0; transform: scale(0.4); } }
+/* Capa de rayos de fichas sobre todo el gabinete (no recibe clics) */
+.chip-fx-layer { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; overflow: visible; }
+.chip-beam {
+  position: absolute; left: 0; top: 0; z-index: 1;
+  height: 4px; border-radius: 99px;
+  transform-origin: 0 50%;
+  opacity: 0;
+  background: linear-gradient(90deg, transparent, var(--beam, #fff) 20%, #fff 60%, var(--beam, #fff));
+  box-shadow: 0 0 7px var(--beam, #fff), 0 0 14px var(--beam, #fff);
+}
+.chip-orb {
+  position: absolute; left: 0; top: 0; z-index: 2;
+  width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px;
+  border-radius: 50%;
+  opacity: 0;
+  background: radial-gradient(circle, #fff 0 30%, var(--beam, #fff) 60%, transparent 72%);
+  box-shadow: 0 0 12px var(--beam, #fff);
+}
+/* Al llegar el rayo: destello y pequeño salto en el marco y el medidor de la chica */
+.cmeter.chip-pop .cframe { animation: chipPop var(--pop, .38s) ease-out; }
+.cmeter.chip-pop .cm-row { animation: chipPopRow var(--pop, .38s) ease-out; }
+@keyframes chipPop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.07); box-shadow: 0 0 0 3px #fff, 0 0 26px var(--chip), 0 0 44px var(--chip); }
+  100% { transform: scale(1); }
+}
+@keyframes chipPopRow { 35% { transform: scale(1.12); filter: brightness(1.6); } }
 
 /* ---- Escenario de chicas (boceto de Daniel): 4 chicas en las esquinas, Wild al centro ---- */
 :root { --side-w: 92px; --center-w: 158px; }
@@ -989,6 +1021,7 @@ dialog::backdrop { background: rgba(4,2,10,0.78); }
       </div>
     </div>
   </section>
+  <div class="chip-fx-layer" id="chip-fx-layer" aria-hidden="true"></div>
 </div>
 
 <dialog id="paytable-modal" aria-labelledby="paytable-title">
@@ -1152,6 +1185,17 @@ const CONFIG = {
     chica2: { fuseIn: null, fusionIdle: null, fusionHappy: null, separate: null },
     chica3: { fuseIn: null, fusionIdle: null, fusionHappy: null, separate: null },
     chica4: { fuseIn: null, fusionIdle: null, fusionHappy: null, separate: null },
+  },
+  /* Rayitos de las fichas: al parar los rodillos, cada ficha lanza un rayo de su color hacia el marco
+     de su chica; el medidor sube +1 cuando el rayo llega y la ficha se desvanece. Corren en paralelo
+     con la primera línea ganadora, sin tocar los tiempos de los clips. Tiempos en ms. */
+  chipFx: {
+    startDelay: 150,   // espera tras parar los rodillos (deja ver las fichas)
+    travel: 380,       // lo que tarda el rayo en llegar al marco
+    stagger: 200,      // separación entre rayos (150–250 ms se leen como rayos distintos)
+    fadeDelay: 120,    // tras salir el rayo, espera antes de desvanecer la ficha
+    fade: 300,         // duración del desvanecido de la ficha
+    pop: 380,          // destello y salto del marco/medidor al llegar
   },
   // Tiempos (ms) de los efectos provisionales de la secuencia
   fusionFx: { glow: 750, beam: 700, merge: 950, flash: 520, hold: 900, split: 1100 },
@@ -2084,6 +2128,7 @@ async function spin(forcedGrid) {
   state.features = ev.features;
 
   // Fichas: solo en el juego base (no en giros gratis). No tocan el símbolo ni las líneas.
+  // Los rayitos salen justo al parar los rodillos, en paralelo con la primera línea ganadora.
   const chips = inFS ? [] : rollChips(!!forcedGrid);
   if (chips.length) placeChips(chips);
   const chipTask = chips.length ? applyChips(chips) : Promise.resolve();
@@ -2177,19 +2222,78 @@ function placeChips(chips) {
   });
 }
 
-/* Paso visual simple: cada ficha resalta y su medidor sube +1 (con tope en el umbral). */
-async function applyChips(chips) {
-  await sleep(450);
-  for (const chip of chips) {
-    if (chip.el) chip.el.classList.add("hit");
-    state.meters[chip.chica] = Math.min(CONFIG.meterThreshold, (state.meters[chip.chica] || 0) + 1);
-    updateFeatureUI();
-    const m = document.querySelector(`.cmeter[data-chica="${chip.chica}"]`);
-    if (m) { m.classList.remove("bump"); void m.offsetWidth; m.classList.add("bump"); }
-    await sleep(220);
+/* Capa de rayos de fichas (coordenadas del gabinete) */
+function chipFxLayer() { return $("chip-fx-layer"); }
+function pointInCabinet(el) {
+  const r = el.getBoundingClientRect(), h = $("cabinet").getBoundingClientRect();
+  return { x: r.left - h.left + r.width / 2, y: r.top - h.top + r.height / 2 };
+}
+function popChicaFrame(id) {
+  const m = document.querySelector(`.cmeter[data-chica="${id}"]`);
+  if (!m) return;
+  m.style.setProperty("--pop", CONFIG.chipFx.pop + "ms");
+  m.classList.remove("chip-pop"); void m.offsetWidth; m.classList.add("chip-pop");
+  setTimeout(() => m.classList.remove("chip-pop"), CONFIG.chipFx.pop + 40);
+}
+
+/* Un rayo de la ficha hasta el marco de su chica. Al llegar: el medidor sube +1, destello en el marco
+   y la Wild revisa su estado (p. ej. pasa a "excited" si un medidor queda a 1 del umbral). */
+async function shootChipBeam(chip) {
+  const fx = CONFIG.chipFx;
+  const frame = document.querySelector(`.cmeter[data-chica="${chip.chica}"] .cframe`);
+  const color = CONFIG.chicas[chip.chica].color;
+  if (chip.el) { chip.el.style.setProperty("--launch", "180ms"); chip.el.classList.add("launch"); }
+  if (frame && chip.el) {
+    const layer = chipFxLayer();
+    const a = pointInCabinet(chip.el), b = pointInCabinet(frame);
+    const len = Math.hypot(b.x - a.x, b.y - a.y), ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+    const beam = document.createElement("div"), orb = document.createElement("div");
+    beam.className = "chip-beam"; orb.className = "chip-orb";
+    [beam, orb].forEach((el) => el.style.setProperty("--beam", color));
+    beam.style.width = len + "px";
+    beam.style.left = a.x + "px";
+    beam.style.top = (a.y - 2) + "px";
+    layer.appendChild(beam); layer.appendChild(orb);
+    const rot = `rotate(${ang}deg)`;
+    const grow = fx.travel;
+    const tail = 160;
+    // La ficha se desvanece poco después de que sale el rayo
+    setTimeout(() => { if (chip.el) { chip.el.style.setProperty("--fade", fx.fade + "ms"); chip.el.classList.add("fade"); } }, fx.fadeDelay);
+    await Promise.all([
+      anim(beam, [{ opacity: 1, transform: rot + " scaleX(0)" }, { opacity: 1, transform: rot + " scaleX(1)" }], { duration: grow, easing: "ease-out" }),
+      anim(orb, [{ opacity: 1, transform: `translate(${a.x}px, ${a.y}px) scale(0.5)` }, { opacity: 1, transform: `translate(${b.x}px, ${b.y}px) scale(1.2)` }], { duration: grow, easing: "ease-in" }),
+    ]);
+    chipArrived(chip);
+    await Promise.all([
+      anim(beam, [{ opacity: 1, transform: rot + " scaleX(1)" }, { opacity: 0, transform: rot + " scaleX(1)" }], { duration: tail }),
+      anim(orb, [{ opacity: 1, transform: `translate(${b.x}px, ${b.y}px) scale(1.2)` }, { opacity: 0, transform: `translate(${b.x}px, ${b.y}px) scale(2.2)` }], { duration: tail }),
+    ]);
+    beam.remove(); orb.remove();
+  } else {
+    await sleep(fx.travel);
+    chipArrived(chip);
+    if (chip.el) chip.el.classList.add("fade");
   }
+  setTimeout(() => { if (chip.el) chip.el.remove(); }, fx.fade + 50);
+}
+
+function chipArrived(chip) {
+  state.meters[chip.chica] = Math.min(CONFIG.meterThreshold, (state.meters[chip.chica] || 0) + 1);
+  updateFeatureUI();
+  popChicaFrame(chip.chica);
+  // La Wild reacciona en cuanto llega el rayo (salvo que esté celebrando un premio)
+  if (state.wildState !== "happy" && !state.fusionBusy) setWildState(baseWildState());
+}
+
+/* Todas las fichas del giro, una tras otra con un pequeño desfase (también si van a la misma chica).
+   Devuelve una promesa que termina cuando llega el último rayo. */
+async function applyChips(chips) {
+  const fx = CONFIG.chipFx;
+  await sleep(fx.startDelay);
+  const shots = chips.map((chip, i) => sleep(i * fx.stagger).then(() => shootChipBeam(chip)));
+  await Promise.all(shots);
+  document.querySelectorAll(".chip").forEach((el) => setTimeout(() => el.remove(), fx.fade + 100));
   saveState();
-  await sleep(400);
 }
 
 function chicaFaces(ids, fused) {
@@ -2639,7 +2743,7 @@ function init() {
     } else {
       // Varias fichas a la vez (una de cada chica), con los medidores vacíos.
       state.meters = { chica1: 0, chica2: 0, chica3: 0, chica4: 0 };
-      state.debugChips = ["chica1", "chica2", "chica3", "chica4"];
+      state.debugChips = ["chica2", "chica1", "chica2", "chica4"]; // incluye 2 fichas de Chica 2
     }
     saveState();
     if (dbg !== "meter") setTimeout(() => spin(), 300);
