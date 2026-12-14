@@ -808,7 +808,10 @@ const CONFIG = {
               image: "assets/wild.webp",
               winVideo: { webm: "assets/wild_win.webm", mp4: "assets/wild_win.mp4" },
               pays: [0,0,0,50,250,1000] },
-    chica1: { id: "chica1", name: "Chica 1",      kind: "high", image: null, pays: [0,0,0,25,100,500] },
+    chica1: { id: "chica1", name: "Chica 1",      kind: "high",
+              image: "assets/chica1.webp",
+              winVideo: { webm: "assets/chica1_win.webm", mp4: "assets/chica1_win.mp4" },
+              pays: [0,0,0,25,100,500] },
     chica2: { id: "chica2", name: "Chica 2",      kind: "high",
               image: "assets/chica2.webp",
               winVideo: { webm: "assets/chica2_win.webm", mp4: "assets/chica2_win.mp4" },
@@ -821,7 +824,8 @@ const CONFIG = {
               image: "assets/chica4.webp",
               winVideo: { webm: "assets/chica4_win.webm", mp4: "assets/chica4_win.mp4" },
               pays: [0,0,0,10,40,150] },
-    A:      { id: "A",      name: "A",            kind: "low",  image: null, pays: [0,0,0,5,20,80] },
+    // A se muestra como el colgante de esmeralda (icono a juego con Chica 1). Mismo id, mismos pagos y mismo peso: el RTP no cambia.
+    A:      { id: "A",      name: "Esmeralda",    kind: "low",  image: "assets/emerald.webp", pays: [0,0,0,5,20,80] },
     // K se muestra como la rosa roja (icono a juego con Chica 2). Mismo id, mismos pagos y mismo peso: el RTP no cambia.
     K:      { id: "K",      name: "Rosa",         kind: "low",  image: "assets/rose.webp", pays: [0,0,0,5,15,60] },
     // Q se muestra como los lentes de sol negros (icono a juego con Chica 3). Mismo id, mismos pagos y mismo peso: el RTP no cambia.
@@ -1032,7 +1036,12 @@ function symbolHTML(id) {
   return `<div class="sym sym-${id}" data-id="${id}">${tag}${silhouette(variant)}<div class="sym-name">${def.name}</div></div>`;
 }
 
-/* ---------- Evaluación de líneas (izq. a der., 3+, el más alto por línea) ---------- */
+/* ---------- Evaluación de líneas (izq. a der., 3+, el más alto por línea) ----------
+   Regla estándar de casino: cada línea paga UNA sola combinación, la de mayor premio.
+   Si la línea empieza con Wilds, se compara el premio de los Wild solos (3 Wild = 50)
+   con el de cada símbolo al que los Wild sustituyen. Ej.: Wild Wild Wild Chica 4 X
+   -> 3 Wild = 50 contra 4 Chica 4 = 40, así que paga 3 Wild y solo cuentan esas 3 celdas.
+   Wild Wild Wild Chica 1 X -> 3 Wild = 50 contra 4 Chica 1 = 100, así que paga 4 Chica 1. */
 function lineResult(syms) {
   let best = 0, kind = 0, symbol = null;
   let wildCount = 0;
@@ -1481,6 +1490,15 @@ function videoSymsFor(highlightedCells) {
    3. Espera a que los clips de esta presentación estén listos en 0.
    4. Los arranca juntos en el mismo frame.
    Devuelve el instante (performance.now) en que empezó la reproducción, o null si se canceló. */
+/* Texto de la combinación que paga en una línea, p. ej. "3 WILD ×50" o "4 Chica 1 ×100".
+   Deja claro qué celdas pagan cuando hay Wilds al inicio de la línea. */
+function winLabel(win) {
+  const def = CONFIG.symbols[win.symbol];
+  const name = win.symbol === "wild" ? "WILD" : (def ? def.name : win.symbol);
+  const unit = def ? def.pays[win.kind] : win.pay;
+  return win.kind + " " + name + " ×" + fmt(unit);
+}
+
 async function presentWins(wins, highlightIndex, token) {
   if (state.winTimer) { clearTimeout(state.winTimer); state.winTimer = null; }
   resetAllWinVideos();
@@ -1492,7 +1510,7 @@ async function presentWins(wins, highlightIndex, token) {
     $("line-caption").textContent = wins.length + " líneas  ·  +" + fmt(total);
   } else {
     const win = wins[0];
-    $("line-caption").textContent = "Línea " + win.line + "  ·  +" + fmt(win.amount);
+    $("line-caption").textContent = "Línea " + win.line + "  ·  " + winLabel(win) + "  ·  +" + fmt(win.amount);
   }
 
   const syms = videoSymsFor(highlighted);
@@ -1832,6 +1850,23 @@ function init() {
       ["chica2", "chica2", "chica4", "chica1", "wild"],
       ["wild", "A", "K", "K", "K"],
       ["chica2", "wild", "wild", "chica4", "K"],
+    ];
+    setTimeout(() => spin(forced), 250);
+  } else if (q.get("debug") === "chica1") {
+    // Chica 1 gana la línea 3, el Wild gana la línea 9 y la esmeralda (A) gana la línea 17.
+    const forced = [
+      ["chica1", "chica1", "chica4", "chica2", "wild"],
+      ["wild", "A", "A", "A", "A"],
+      ["chica1", "wild", "wild", "chica4", "A"],
+    ];
+    setTimeout(() => spin(forced), 250);
+  } else if (q.get("debug") === "wild4") {
+    // Línea 2: 3 Wild + Chica 4 -> paga 3 WILD (50), porque 4 Chica 4 vale 40. Solo se marcan los 3 Wild.
+    // Línea 3: 3 Wild + Chica 1 -> paga 4 Chica 1 (100), porque supera a los 3 Wild (50). Se marcan las 4 celdas.
+    const forced = [
+      ["wild", "wild", "wild", "chica4", "A"],
+      ["chica2", "chica3", "A", "A", "chica3"],
+      ["wild", "wild", "wild", "chica1", "J"],
     ];
     setTimeout(() => spin(forced), 250);
   } else if (q.get("debug") === "board") {
