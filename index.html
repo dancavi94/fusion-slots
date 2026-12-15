@@ -620,6 +620,11 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
 .ws-chica { opacity: 0; }
 .ws-clip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; z-index: 2; }
 .ws-clip.on { display: block; }
+/* Clips reales de la Wild al centro: reposo (ping-pong en bucle) y reacción a las fichas.
+   Mismo encuadre 2:3; object-fit cover recorta solo los lados en el marco alto, la cara queda visible. */
+.ws-real { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: none; z-index: 1; background: #9a9298; }
+.ws-real.on { display: block; }
+#ws-clip { z-index: 2; }
 .ws-flash {
   position: absolute; inset: -20%;
   z-index: 3;
@@ -1053,6 +1058,8 @@ dialog::backdrop { background: rgba(4,2,10,0.78); }
             <img class="ws-img ws-wild" id="ws-wild" alt="Wild" draggable="false">
             <img class="ws-img ws-chica" id="ws-chica" alt="" draggable="false">
           </div>
+          <video class="ws-real" id="ws-idle-video" muted loop playsinline preload="auto" disablepictureinpicture></video>
+          <video class="ws-real" id="ws-chips-video" muted playsinline preload="auto" disablepictureinpicture></video>
           <video class="ws-clip" id="ws-clip" muted playsinline preload="none"></video>
           <div class="ws-flash" id="ws-flash"></div>
         </div>
@@ -1242,9 +1249,16 @@ const CONFIG = {
   /* Reacciones de la Wild al centro. clip: null = efecto provisional en CSS.
      Para usar un video: clip: "assets/x.mp4" o { webm: "...", mp4: "..." }.
      idle y excited se repiten en bucle; happy y sad se reproducen una vez. */
+  /* Estados de la Wild al centro. clip: null = efecto provisional en CSS.
+     idle: clip real en ping-pong (ida + vuelta ya unidas en el archivo, ~16 s) que se repite en bucle
+           mientras la Wild está en reposo. También se usa como reposo cuando está "excited" (a 1 ficha
+           de llenarse), porque ese estado aún no tiene clip propio; el brillo CSS de excited se mantiene.
+     chips: estado nuevo. Reacción cuando caen fichas: se reproduce una vez desde 0 al empezar el brillo
+           previo de las fichas y luego vuelve el reposo desde su inicio. No ocurre en giros gratis. */
   wildStates: {
-    idle:    { clip: null },  // reposo
-    excited: { clip: null },  // algún medidor a 1 ficha de llenarse
+    idle:    { clip: { webm: "assets/wild/wild_idle.webm", mp4: "assets/wild/wild_idle.mp4" } },  // reposo (bucle ping-pong)
+    chips:   { clip: { webm: "assets/wild/wild_chips.webm", mp4: "assets/wild/wild_chips.mp4" } }, // caen fichas (una vez)
+    excited: { clip: null },  // algún medidor a 1 ficha de llenarse (usa el clip de reposo + brillo CSS)
     happy:   { clip: null },  // premio
     sad:     { clip: null },  // disponible para usos futuros
   },
@@ -2411,9 +2425,11 @@ function chipArrived(chip) {
 async function applyChips(chips) {
   const fx = CONFIG.chipFx;
   await sleep(fx.startDelay);
+  if (!(fx.preGlow > 0)) playWildChipsReaction();
   // Brillo previo: todas las fichas pulsan a la vez en el color de su chica (no toca las líneas ganadoras)
   if (fx.preGlow > 0) {
     chips.forEach((chip) => { if (chip.el) chip.el.classList.add("preglow"); });
+    playWildChipsReaction(); // la Wild reacciona a las fichas desde el inicio del brillo previo
     await sleep(fx.preGlow);
     chips.forEach((chip) => { if (chip.el) chip.el.classList.remove("preglow"); });
   }
@@ -2567,8 +2583,88 @@ function stateClip(s) {
     const f = CONFIG.fusion[state.fs.fused[0]] || {};
     return s === "happy" ? f.fusionHappy : (s === "idle" || s === "excited") ? f.fusionIdle : null;
   }
-  return (CONFIG.wildStates[s] || {}).clip;
+  const clip = (CONFIG.wildStates[s] || {}).clip;
+  if (!clip && s === "excited") return (CONFIG.wildStates.idle || {}).clip; // excited aún sin clip propio: sigue el reposo
+  return clip;
 }
+/* ---- Clips reales de la Wild: reposo en bucle y reacción a las fichas ---- */
+let wildChipsActive = false;
+let wildChipsToken = 0;
+let wildIdlePrimed = false;
+function realClipSrc(clip) {
+  if (!clip) return null;
+  if (typeof clip === "string") return clip;
+  const v = $("ws-idle-video");
+  if (clip.webm && v.canPlayType('video/webm; codecs="vp9"')) return clip.webm;
+  return clip.mp4 || clip.webm || null;
+}
+function showWildIdle(restart) {
+  const stage = $("wild-stage");
+  const v = $("ws-idle-video");
+  const src = realClipSrc((CONFIG.wildStates.idle || {}).clip);
+  if (!src || state.fs || stage.classList.contains("fusion") || state.fusionBusy) { hideWildIdle(); return; }
+  if (v.getAttribute("src") !== src) v.src = src;
+  if (restart) { try { v.currentTime = 0; } catch (e) { /* sin metadatos aún */ } }
+  v.classList.add("on");
+  const p = v.play();
+  if (p && p.catch) p.catch(() => { /* autoplay bloqueado: se reintenta con el primer toque */ wildIdlePrimed = false; });
+}
+function hideWildIdle() {
+  const v = $("ws-idle-video");
+  v.pause();
+  v.classList.remove("on");
+}
+// Algunos navegadores solo permiten reproducir tras un toque: arrancar el reposo en el primer gesto
+function primeWildIdle() {
+  if (wildIdlePrimed) return;
+  wildIdlePrimed = true;
+  const v = $("ws-idle-video");
+  if (v.classList.contains("on") && v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
+}
+// Reacción a las fichas: una vez desde 0, luego reposo desde su inicio
+function playWildChipsReaction() {
+  const clip = (CONFIG.wildStates.chips || {}).clip;
+  const src = realClipSrc(clip);
+  if (!src || state.fs || state.fusionBusy) return;
+  const v = $("ws-chips-video");
+  const tok = ++wildChipsToken;
+  wildChipsActive = true;
+  state.wildState = "chips";
+  $("wild-stage").dataset.state = "chips";
+  stopStageClip();
+  // El reposo queda preparado en su primer cuadro debajo, para volver sin salto
+  const idle = $("ws-idle-video");
+  idle.pause();
+  try { idle.currentTime = 0; } catch (e) { /* sin metadatos aún */ }
+  if (v.getAttribute("src") !== src) v.src = src;
+  try { v.currentTime = 0; } catch (e) { /* sin metadatos aún */ }
+  v.classList.add("on");
+  const end = () => {
+    if (tok !== wildChipsToken) return;
+    v.onended = v.onerror = null;
+    clearTimeout(guard);
+    wildChipsActive = false;
+    v.classList.remove("on");
+    if (state.fusionBusy) return;
+    setWildState(baseWildState());
+    if ($("ws-idle-video").classList.contains("on")) showWildIdle(true);
+  };
+  v.onended = end;
+  v.onerror = end;
+  const guard = setTimeout(end, 8000); // respaldo si el clip no avisa su fin
+  const p = v.play();
+  if (p && p.catch) p.catch(end);
+}
+function cancelWildChipsReaction() {
+  if (!wildChipsActive) return;
+  wildChipsToken++;
+  wildChipsActive = false;
+  const v = $("ws-chips-video");
+  v.onended = v.onerror = null;
+  v.pause();
+  v.classList.remove("on");
+}
+
 function setWildState(s) {
   const changed = state.wildState !== s;
   state.wildState = s;
@@ -2577,6 +2673,15 @@ function setWildState(s) {
   if (state.fusionBusy) return;
   const clip = stateClip(s);
   const loop = s === "idle" || s === "excited";
+  if (wildChipsActive) return; // la reacción a las fichas manda hasta que termina
+  const idleClip = (CONFIG.wildStates.idle || {}).clip;
+  if (clip && idleClip && clipSrc(clip) === clipSrc(idleClip) && !state.fs) {
+    // Clip real de reposo: va en su propio video en bucle (no se reinicia al cambiar entre idle y excited)
+    stopStageClip();
+    showWildIdle(false);
+    return;
+  }
+  hideWildIdle();
   if (clip) { if (changed || !$("ws-clip").classList.contains("on")) playStageClip(clip, loop); }
   else stopStageClip();
 }
@@ -2605,6 +2710,7 @@ function applyStage() {
     stage.dataset.phase = "idle";
   }
   document.querySelectorAll(".cmeter.fusing").forEach((el) => el.classList.remove("fusing"));
+  if (fs) { cancelWildChipsReaction(); hideWildIdle(); }
 }
 
 const anim = (el, frames, opts) => el.animate(frames, Object.assign({ fill: "forwards", easing: "ease-in-out" }, opts)).finished.catch(() => {});
@@ -2647,6 +2753,8 @@ async function flashCenter(ms, atPeak) {
 /* Secuencia de Fusión de una chica: brillo en su marco → rayo al centro → ambas lado a lado se juntan
    y se funden con un destello → "Fusión" (su retrato con marco dorado). Cada paso acepta un clip en CONFIG.fusion. */
 async function runFusionSequence(id) {
+  cancelWildChipsReaction();
+  hideWildIdle();
   const fx = CONFIG.fusionFx;
   const clips = CONFIG.fusion[id] || {};
   const stage = $("wild-stage");
@@ -2699,6 +2807,7 @@ async function runFusionSequence(id) {
 /* Separación al terminar sus giros gratis: las imágenes se separan, la chica regresa a su marco y
    el centro vuelve a la Wild. Acepta un clip en CONFIG.fusion[id].separate. */
 async function runSeparation(id) {
+  cancelWildChipsReaction();
   const fx = CONFIG.fusionFx;
   const clips = CONFIG.fusion[id] || {};
   const stage = $("wild-stage");
@@ -2949,6 +3058,7 @@ function init() {
   updateFeatureUI();
   buildPaytable();
   probeWinVideoDuration();
+  ["pointerdown", "touchstart", "keydown"].forEach((ev) => document.addEventListener(ev, primeWildIdle, { passive: true }));
   // Sesión de giros gratis terminada pero sin resumen (p. ej. recargó la página)
   if (state.fs && state.fs.left <= 0) setTimeout(showFreeSpinsSummary, 300);
   // Sesión de giros gratis a medias al recargar: continuar en automático
