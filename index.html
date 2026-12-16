@@ -705,6 +705,20 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
 .fs-fused { display: none; }
 .cabinet.fs-mode .reel-frame { box-shadow: 0 0 0 2px rgba(255,213,106,0.75), 0 0 26px rgba(255,213,106,0.35); }
 .cabinet.fs-mode .spin-btn { background: linear-gradient(135deg, #ffd56a, #fff1b8 50%, #ffb347); }
+/* Giros gratis (diseño pedido por Daniel): se ocultan los 4 marcos de las chicas, la fusión se ve grande
+   a la derecha y el letrero de giros gratis va chico a la izquierda, sin taparle la cara. */
+.cabinet.fs-mode .cmeter { visibility: hidden; }
+.cabinet.fs-mode .wild-stage {
+  position: absolute; top: 0; bottom: 0; right: 0; left: auto; grid-area: auto;
+  /* el bloque contenedor es su celda de la cuadrícula, así que el ancho en px lo pone layoutFreeSpinsStage() */
+  width: var(--fs-big-w, 200px);
+}
+.cabinet.fs-mode .fs-banner {
+  left: 0; right: auto; top: 50%; width: calc(var(--side-w) + 6px);
+  transform: translateY(-50%);
+  padding: 8px 4px; gap: 3px; z-index: 6;
+}
+.cabinet.fs-mode .fs-title { font-size: 0.6rem; letter-spacing: 0.06em; }
 
 /* ---- Fila de controles: [apuesta] [-] x1 [+] (GIRAR) ---- */
 .bet-row { padding: 6px 8px 6px 12px; gap: 8px; }
@@ -1106,12 +1120,12 @@ dialog::backdrop { background: rgba(4,2,10,0.78); }
           <div class="ws-flash" id="ws-flash"></div>
         </div>
         <div class="ws-label" id="ws-label">FUSIÓN</div>
-        <div class="fs-banner" id="fs-banner" hidden>
-          <span class="fs-title">GIROS GRATIS</span>
-          <span class="fs-fused" id="fs-fused"></span>
-          <span>Quedan <b id="fs-left">20</b>/<span id="fs-total">20</span></span>
-          <span>Ganado <b id="fs-won">0</b></span>
-        </div>
+      </div>
+      <div class="fs-banner" id="fs-banner" hidden>
+      <span class="fs-title">GIROS GRATIS</span>
+      <span class="fs-fused" id="fs-fused"></span>
+      <span>Quedan <b id="fs-left">20</b>/<span id="fs-total">20</span></span>
+      <span>Ganado <b id="fs-won">0</b></span>
       </div>
       <div class="beam" id="beam"></div>
       <div class="beam-orb" id="beam-orb"></div>
@@ -1233,7 +1247,7 @@ const CONFIG = {
   title: "Fusion Slots",
   startingCredits: 10000,
   storageKey: "fusion-slots-v1",
-  multipliers: [1, 2, 3, 4, 5, 10, 15, 20, 30, 50],
+  multipliers: [1, 2, 3, 4, 5, 10, 15, 20, 30, 50, 100, 200],
   lineCount: 20,
   // Umbrales de celebración, en múltiplos de la apuesta total
   bigWinAt: 15,
@@ -1315,7 +1329,8 @@ const CONFIG = {
     /* surprised: la Wild sorprendida mientras el centro crece y la chica salta hacia ella (fusión con salto).
        hitAt: segundo del clip con los brazos abiertos; el impacto se sincroniza a ese momento (corta ahí).
        Lista vacía = sigue el reposo. */
-    surprised: { clips: [{ webm: "assets/wild/wild_surprised.webm", mp4: "assets/wild/wild_surprised.mp4" }], hitAt: 1.9 },
+    surprised: { clips: [{ webm: "assets/wild/wild_surprised.webm", mp4: "assets/wild/wild_surprised.mp4" }], hitAt: 1.9,
+       holdAt: 0.72 },
   },
   /* Clips de la secuencia de Fusión por chica (null = efecto provisional):
      fuseIn: la fusión en el centro · fusionIdle: reposo durante los giros gratis (bucle)
@@ -1332,7 +1347,8 @@ const CONFIG = {
       separate:    { webm: "assets/fusion/c1_separate.webm", mp4: "assets/fusion/c1_separate.mp4" },
       still: "assets/fusion/chica1_fusion_portrait.webp",
       leap: { jump: { webm: "assets/fusion/c1_jump.webm", mp4: "assets/fusion/c1_jump.mp4" }, jumpDur: 2.625, jumpRate: 1.3,
-              sprite: "assets/fusion/c1_leap_sprite.webp", cols: 6, rows: 3, frames: 18, fuseFrom: 1.0 },
+              sprite: "assets/fusion/c1_leap_sprite.webp", cols: 6, rows: 3, frames: 18, fuseFrom: 1.0,
+              armsUpAt: 0.96, explosionAt: 1.33, landCx: 0.63, landCy: 0.43 },
     },
     chica2: { fuseIn: null, fusionIdle: null, fusionHappy: null, separate: null },
     chica3: { fuseIn: null, fusionIdle: null, fusionHappy: null, separate: null },
@@ -1354,7 +1370,7 @@ const CONFIG = {
   fusionFx: { glow: 750, beam: 700, merge: 950, flash: 520, hold: 900, split: 1100 },
   // Tiempos (ms) de la fusión con salto: oscurecer, crecer el centro, vuelo (con cámara lenta), vuelo de regreso,
   // "¡FUSIÓN!" en pantalla y regreso del centro a su lugar
-  leapFx: { dimIn: 500, expand: 700, flight: 1200, flightBack: 950, titleHold: 1900, shrink: 700 },
+  leapFx: { dimIn: 500, expand: 700, flight: 1500, flightBack: 1200, titleHold: 1900, shrink: 700 },
 
   /* Símbolos. image: null por ahora; si pones una ruta, se usa <img> en lugar del distintivo. */
   symbols: {
@@ -2589,6 +2605,18 @@ function buildChicaMeters() {
   $("ws-wild").src = CONFIG.portraits.wild;
 }
 
+// Giros gratis: ancho de la fusión grande a la derecha = alto del escenario x 2/3 (sin deformar),
+// dejando a la izquierda el espacio del letrero.
+function layoutFreeSpinsStage(on) {
+  const stage = $("chica-stage"), ws = $("wild-stage");
+  if (!on) { ws.style.removeProperty("--fs-big-w"); return; }
+  const r = stage.getBoundingClientRect();
+  const side = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--side-w")) || 92;
+  const w = Math.max(80, Math.min(r.height * 2 / 3, r.width - side - 10));
+  ws.style.setProperty("--fs-big-w", w.toFixed(1) + "px");
+}
+window.addEventListener("resize", () => { if (state.fs) layoutFreeSpinsStage(true); });
+
 function updateFeatureUI() {
   const T = CONFIG.meterThreshold;
   CHICA_IDS.forEach((id) => {
@@ -2603,6 +2631,7 @@ function updateFeatureUI() {
     el.classList.toggle("fused", fused);
   });
   const on = !!state.fs;
+  layoutFreeSpinsStage(on);
   $("fs-banner").hidden = !on;
   $("cabinet").classList.toggle("fs-mode", on);
   if (on) {
@@ -3005,10 +3034,24 @@ function leapLayout(chicaBox) {
   const big = { x: (vw - w) / 2, y: (vh - h) / 2, w, h };
   const ch = Math.max(chicaBox.h, Math.min(big.h * 0.34, 240));
   const cw = ch * (chicaBox.w / chicaBox.h || 2 / 3);
-  const launch = { x: Math.max(8, big.x - cw * 0.55), y: Math.max(8, Math.min(vh - ch - 12, big.y + big.h - ch * 0.85)), w: cw, h: ch };
-  const th = big.h * 0.64, tw = th / 1.5;
-  const target = { x: big.x + (big.w - tw) / 2, y: big.y + big.h * 0.47 - th / 2, w: tw, h: th };
-  return { big, launch, target };
+  // Todas saltan desde arriba: su marco va a la esquina superior de su lado
+  const right = chicaBox.x + chicaBox.w / 2 > vw / 2;
+  const launch = { x: right ? vw - cw - 8 : 8, y: 8, w: cw, h: ch };
+  return { big, launch, right };
+}
+// Centro visual de la Wild dentro del marco grande
+function leapWildCenter(big) { return { x: big.x + big.w / 2, y: big.y + big.h * 0.47 }; }
+// Caja del sprite al aterrizar: grande (casi del alto de la Wild) y colocada para que SU cuerpo
+// (no el centro de la hoja) quede sobre el centro de la Wild. mirror = vuela hacia la izquierda.
+function leapTarget(lay, L, mirror, sizeK) {
+  const big = lay.big;
+  let th = big.h * 0.98, tw = th / 1.5;
+  if (tw > big.w * 1.04) { tw = big.w * 1.04; th = tw * 1.5; }
+  th *= sizeK || 1; tw *= sizeK || 1;
+  const c = leapWildCenter(big);
+  const fx = L && L.landCx != null ? L.landCx : 0.5, fy = L && L.landCy != null ? L.landCy : 0.5;
+  const ax = mirror ? 1 - fx : fx;
+  return { x: c.x - ax * tw, y: c.y - fy * th, w: tw, h: th };
 }
 function ltVideo(cls) {
   const v = document.createElement("video");
@@ -3075,10 +3118,11 @@ function ltShow(T, v, fadeMs) {
   if (fadeMs > 0) { v.animate([{ opacity: 0 }, { opacity: 1 }], { duration: fadeMs }).finished.then(hideOthers).catch(() => {}); }
   else hideOthers();
 }
-function ltFlash(T, inMs, outMs, atPeak, cx, cy) {
+function ltFlash(T, inMs, outMs, atPeak, cx, cy, peak) {
+  const hi = peak == null ? 1 : peak;
   if (cx != null) { T.flash.style.setProperty("--fx", cx + "px"); T.flash.style.setProperty("--fy", cy + "px"); }
-  return anim(T.flash, [{ opacity: 0 }, { opacity: 1 }], { duration: inMs, easing: "ease-out" })
-    .then(() => { if (atPeak) atPeak(); return anim(T.flash, [{ opacity: 1 }, { opacity: 0 }], { duration: outMs, easing: "ease-in" }); });
+  return anim(T.flash, [{ opacity: 0 }, { opacity: hi }], { duration: inMs, easing: "ease-out" })
+    .then(() => { if (atPeak) atPeak(); return anim(T.flash, [{ opacity: hi }, { opacity: 0 }], { duration: outMs, easing: "ease-in" }); });
 }
 function ltSparks(T, x, y, colors, n, spread) {
   for (let i = 0; i < n; i++) {
@@ -3122,7 +3166,7 @@ function setSpriteFrame(el, L, k) {
 function flyAlong(el, a, b, ms, o) {
   const warp = o.warp || [[0, 0], [1, 1]];
   const ac = { x: a.x + a.w / 2, y: a.y + a.h / 2 }, bc = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
-  const lift = Math.max(50, Math.abs(bc.x - ac.x) * 0.45 + Math.max(0, ac.y - bc.y) * 0.15);
+  const lift = o.noLift ? 0 : Math.max(50, Math.abs(bc.x - ac.x) * 0.45 + Math.max(0, ac.y - bc.y) * 0.15);
   const cc = { x: (ac.x + bc.x) / 2, y: Math.min(ac.y, bc.y) - lift };
   return new Promise((res) => {
     const t0 = performance.now();
@@ -3246,57 +3290,87 @@ async function runLeapFusion(id) {
     stage.dataset.phase = "stage";
     await leapExpand(T, id, meterEl, wsBox, cBox, lay, fx);
     hideWildIdle();
-    // 3. Salta en su marco (desde su retrato)
+    // 3. Salta en su marco, arriba en la esquina (desde su retrato). La Wild solo muestra el inicio de
+    //    la sorprendida (manos arriba, antes de extender los brazos hacia adelante) y se queda en esa pose.
     stage.dataset.phase = "jump";
     const rate = L.jumpRate || 1;
-    const jumpMs = (L.jumpDur || 2.625) / rate * 1000;
-    const hitAt = (CONFIG.wildStates.surprised && CONFIG.wildStates.surprised.hitAt) || 1.9;
-    let surpTimer = null;
-    const startSurprised = () => { if (!hasSurp) return; ltSeek(T.vSurp, 0).then(() => { ltPlay(T.vSurp); ltShow(T, T.vSurp, 220); stage.dataset.wild = "surprised"; }); };
-    if (hasSurp) surpTimer = setTimeout(startSurprised, Math.max(0, jumpMs - (hitAt * 1000 - fx.flight)));
+    const holdAt = (CONFIG.wildStates.surprised && CONFIG.wildStates.surprised.holdAt) || 0.72;
+    let holdTimer = null;
+    if (hasSurp) {
+      await ltSeek(T.vSurp, 0);
+      ltPlay(T.vSurp);
+      ltShow(T, T.vSurp, 0);
+      stage.dataset.wild = "surprised";
+      const hold = () => {
+        if (T.vSurp.currentTime >= holdAt - 0.02) { T.vSurp.pause(); holdTimer = null; return; }
+        holdTimer = setTimeout(hold, 25);
+      };
+      hold();
+    }
     await ltSeek(T.jump, 0);
     T.jump.playbackRate = rate;
     T.jump.classList.add("on");
     ltPlay(T.jump);
     await ltEnded(T.jump, 0, rate);
-    // 4. Sale volando de su marco en arco hasta la Wild, con estela y cámara lenta antes del impacto
+    // 4. Sale volando de su marco (que se oculta al momento) desde arriba, creciendo hasta casi el tamaño
+    //    de la Wild, y cae centrada sobre ella justo cuando empieza la explosión del video de fusión.
     stage.dataset.phase = "leap";
     const spriteOk = await spriteP;
     const from = leapBox(T.chica);
+    const mirror = false; // siempre cae desde arriba; el espejo queda para cuando haya saltos de chicas de la derecha
+    const target = leapTarget(lay, L, mirror, spriteOk ? 1 : 0.62);
     let flyer;
     if (spriteOk) {
       flyer = T.sprite;
-      prepSprite(T, L, lay.target.x + lay.target.w / 2 < from.x + from.w / 2);
+      prepSprite(T, L, mirror);
       setSpriteFrame(flyer, L, 0);
       placeBox(flyer, from);
       flyer.classList.add("on");
       T.jump.classList.remove("on");
+      // su marco de salida desaparece en cuanto ella sale volando
       T.chica.classList.add("empty");
+      anim(T.chica, [{ opacity: 1 }, { opacity: 0 }], { duration: 90, fill: "forwards" });
     } else {
       flyer = T.chica; // respaldo: vuela el marco entero con ella adentro
       T.chica.classList.add("flying");
     }
-    if (surpTimer && !T.vSurp.classList.contains("on")) { clearTimeout(surpTimer); surpTimer = null; startSurprised(); }
-    await flyAlong(flyer, from, lay.target, fx.flight, {
-      warp: [[0, 0], [0.5, 0.62], [0.86, 0.8], [1, 1]],
+    // Video de fusión desde que la Wild levanta los brazos hacia arriba; el destello corto tapa el cambio de pose
+    const armsUpAt = L.armsUpAt != null ? L.armsUpAt : (L.fuseFrom || 0);
+    const explosionAt = L.explosionAt != null ? L.explosionAt : armsUpAt + 0.37;
+    const lead = Math.max(150, (explosionAt - armsUpAt) * 1000);
+    let fuseStarted = false;
+    const startFuse = (fade) => {
+      if (fuseStarted) return;
+      fuseStarted = true;
+      ltSeek(T.vMain, armsUpAt).then(() => {
+        // fundido encima de la sorprendida (que sigue debajo hasta terminar): si no, se asoma el retrato base
+        ltShow(T, T.vMain, fade ? 200 : 0);
+        ltPlay(T.vMain);
+        T.vSurp.pause();
+      });
+    };
+    const switchTimer = setTimeout(() => {
+      startFuse(true);
+    }, Math.max(0, fx.flight - lead));
+    await flyAlong(flyer, from, target, fx.flight, {
+      noLift: true,
+      warp: [[0, 0], [0.55, 0.62], [0.86, 0.82], [1, 1]],
       trail: ltTrail(T, color),
       onStep: spriteOk ? (u) => setSpriteFrame(flyer, L, Math.min(L.frames - 1, Math.round(u * (L.frames - 1)))) : null,
     });
-    clearTimeout(surpTimer);
-    // 5. Impacto: destello, sacudida y chispas; ella desaparece dentro de la Wild
+    clearTimeout(switchTimer);
+    clearTimeout(holdTimer);
+    if (!fuseStarted) startFuse();
+    // 5. Aterriza centrada en la explosión: destello, sacudida y chispas; ella desaparece dentro de la luz
     stage.dataset.phase = "impact";
     if (typeof SFX.fanfare === "function") SFX.fanfare();
-    const cx = lay.target.x + lay.target.w / 2, cy = lay.target.y + lay.target.h / 2;
-    await ltSeek(T.vMain, L.fuseFrom || 0);
+    const wc = leapWildCenter(lay.big);
     await ltFlash(T, 110, 520, () => {
       flyer.classList.remove("on");
       if (!spriteOk) T.chica.style.opacity = "0";
-      ltShow(T, T.vMain, 0);
-      ltPlay(T.vMain);
-      ltSparks(T, cx, cy, [color, "#ff2ec8", "#ffffff", color], 34, lay.big.w * 0.55);
+      ltSparks(T, wc.x, wc.y, [color, "#ff2ec8", "#ffffff", color], 34, lay.big.w * 0.55);
       ltShake(T.frame);
-      T.vSurp.pause();
-    }, cx, cy);
+    }, wc.x, wc.y, 0.6);
     // 6. Video de fusión: la explosión revela a la fusionada
     stage.dataset.phase = "fuse";
     ltLoad(T.vIdle, clips.fusionIdle, true);
@@ -3339,18 +3413,23 @@ async function runLeapSeparation(id) {
   stage.dataset.state = "idle";
   stage.dataset.phase = "split";
   $("fs-banner").hidden = true;
+  $("cabinet").classList.remove("fs-mode"); // vuelve el acomodo normal: centro en medio y sus esquinas visibles
   const spriteP = leapSpriteReady(L);
   const T = buildTheater(id);
   try {
     const wsBox = leapBox(stage.querySelector(".ws-frame")), cBox = leapBox(meterEl.querySelector(".cframe"));
     const lay = leapLayout(cBox);
     T.base.src = clips.still || CONFIG.portraits[id];
+    // su marco chico no se ve durante la separación: ni subiendo arriba ni vacío en su esquina
+    T.chica.style.opacity = "0";
     await leapCopyCenter(T, $("ws-idle-video"), T.vIdle);
     T.chica.classList.add("empty");
     ltLoad(T.vMain, clips.separate, false);
     const idleClip = pickFromPool("idle");
     ltLoad(T.vSurp, idleClip, true);
     await leapExpand(T, id, meterEl, wsBox, cBox, lay, fx);
+    // su marco espera vacío en su esquina (abajo), no arriba
+    placeBox(T.chica, cBox);
     stopFusionCenter();
     hideWildIdle();
     // La fusión en reversa con el humo, de principio a fin (termina en la Wild en su pose normal)
@@ -3362,31 +3441,37 @@ async function runLeapSeparation(id) {
     // Ella sale de la Wild y regresa volando a su esquina
     stage.dataset.phase = "return-leap";
     const spriteOk = await spriteP;
-    const cx = lay.target.x + lay.target.w / 2, cy = lay.target.y + lay.target.h / 2;
+    const wc = leapWildCenter(lay.big);
+    const cx = wc.x, cy = wc.y;
+    const startBox = leapTarget(lay, L, false, 1);
     ltShow(T, T.vSurp, 0);
     ltPlay(T.vSurp);
     ltSparks(T, cx, cy, [color, "#ff2ec8", "#fff"], 22, lay.big.w * 0.4);
-    const home = leapBox(T.chica);
+    const home = cBox; // su esquina, abajo
     let flyer;
     if (spriteOk) {
       flyer = T.sprite;
-      prepSprite(T, L, home.x + home.w / 2 < cx); // de frente hacia su esquina
+      prepSprite(T, L, false);
       setSpriteFrame(flyer, L, 0);
-      placeBox(flyer, lay.target);
+      placeBox(flyer, startBox);
       flyer.classList.add("on");
       flyer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 });
     } else {
       flyer = T.chica;
       T.chica.classList.remove("empty");
       T.chica.classList.add("flying");
-      placeBox(T.chica, lay.target);
+      T.chica.style.opacity = "";
+      placeBox(T.chica, leapTarget(lay, L, false, 0.62));
     }
-    await flyAlong(flyer, lay.target, home, fx.flightBack, {
+    // sale del centro hacia abajo, achicándose hasta su tamaño normal, y llega a su esquina
+    // el salto en reversa: sale en pose de vuelo y va aterrizando mientras baja y se achica
+    await flyAlong(flyer, spriteOk ? startBox : leapTarget(lay, L, false, 0.62), home, fx.flightBack, {
       trail: ltTrail(T, color),
-      onStep: spriteOk ? (u) => setSpriteFrame(flyer, L, Math.min(L.frames - 1, Math.round(u * (L.frames - 1)))) : null,
+      onStep: spriteOk ? (u) => setSpriteFrame(flyer, L, Math.max(0, L.frames - 1 - Math.round(u * (L.frames - 1)))) : null,
     });
     // Llega a su marco
     stage.dataset.phase = "home";
+    T.chica.style.opacity = "";
     if (spriteOk) flyer.classList.remove("on");
     T.chica.classList.remove("empty", "flying");
     anim(T.chica, [{ transform: "scale(1)" }, { transform: "scale(1.1)" }, { transform: "scale(1)" }], { duration: 380 });
