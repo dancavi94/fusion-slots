@@ -1009,7 +1009,7 @@ dialog::backdrop { background: rgba(4,2,10,0.78); }
 .leap-theater.on { display: block; }
 .lt-dim { position: absolute; inset: 0; opacity: 0; background: radial-gradient(circle at 50% 45%, rgba(24,8,40,0.8), rgba(4,0,10,0.93) 70%); }
 .lt-frame {
-  position: absolute; overflow: hidden; border-radius: 16px; background: #120a1e;
+  position: absolute; overflow: hidden; border-radius: 16px; background: #120a1e; z-index: 1;
   border: 2px solid rgba(255,46,200,0.75);
   box-shadow: 0 0 22px rgba(255,46,200,0.45), 0 0 50px rgba(34,230,255,0.22), 0 0 0 1px rgba(255,255,255,0.08);
 }
@@ -3281,32 +3281,16 @@ async function runLeapFusion(id) {
     const wsBox = leapBox(stage.querySelector(".ws-frame")), cBox = leapBox(meterEl.querySelector(".cframe"));
     const lay = leapLayout(cBox);
     await leapCopyCenter(T, $("ws-idle-video"), T.vIdle);
-    // precarga: salto, sorpresa de la Wild y fusión
+    // precarga: salto y fusión (la sorprendida ya no se usa aquí: la Wild sigue en su reposo)
     ltLoad(T.jump, L.jump, false);
-    const surpClip = pickFromPool("surprised");
-    const hasSurp = !!surpClip && ltLoad(T.vSurp, surpClip, false);
     ltLoad(T.vMain, clips.fuseIn, false);
     // 2. Las demás se esconden, se oscurece el fondo y el centro crece
     stage.dataset.phase = "stage";
     await leapExpand(T, id, meterEl, wsBox, cBox, lay, fx);
     hideWildIdle();
-    // 3. Salta en su marco, arriba en la esquina (desde su retrato). La Wild solo muestra el inicio de
-    //    la sorprendida (manos arriba, antes de extender los brazos hacia adelante) y se queda en esa pose.
+    // 3. Salta en su marco, arriba en la esquina (desde su retrato). La Wild sigue con su reposo normal.
     stage.dataset.phase = "jump";
     const rate = L.jumpRate || 1;
-    const holdAt = (CONFIG.wildStates.surprised && CONFIG.wildStates.surprised.holdAt) || 0.72;
-    let holdTimer = null;
-    if (hasSurp) {
-      await ltSeek(T.vSurp, 0);
-      ltPlay(T.vSurp);
-      ltShow(T, T.vSurp, 0);
-      stage.dataset.wild = "surprised";
-      const hold = () => {
-        if (T.vSurp.currentTime >= holdAt - 0.02) { T.vSurp.pause(); holdTimer = null; return; }
-        holdTimer = setTimeout(hold, 25);
-      };
-      hold();
-    }
     await ltSeek(T.jump, 0);
     T.jump.playbackRate = rate;
     T.jump.classList.add("on");
@@ -3343,10 +3327,9 @@ async function runLeapFusion(id) {
       if (fuseStarted) return;
       fuseStarted = true;
       ltSeek(T.vMain, armsUpAt).then(() => {
-        // fundido encima de la sorprendida (que sigue debajo hasta terminar): si no, se asoma el retrato base
+        // fundido corto encima del reposo de la Wild (que sigue debajo hasta terminar el fundido)
         ltShow(T, T.vMain, fade ? 200 : 0);
         ltPlay(T.vMain);
-        T.vSurp.pause();
       });
     };
     const switchTimer = setTimeout(() => {
@@ -3359,7 +3342,6 @@ async function runLeapFusion(id) {
       onStep: spriteOk ? (u) => setSpriteFrame(flyer, L, Math.min(L.frames - 1, Math.round(u * (L.frames - 1)))) : null,
     });
     clearTimeout(switchTimer);
-    clearTimeout(holdTimer);
     if (!fuseStarted) startFuse();
     // 5. Aterriza centrada en la explosión: destello, sacudida y chispas; ella desaparece dentro de la luz
     stage.dataset.phase = "impact";
