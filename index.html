@@ -3201,7 +3201,7 @@ async function leapCollapse(T, id, meterEl, fx) {
 // Copia el video que se ve en el centro real al marco grande (mismo cuadro), o la imagen fija si no hay video
 async function leapCopyCenter(T, realVideo, v) {
   const react = $("ws-react-video");
-  if (react.classList.contains("on") && react.getAttribute("src")) realVideo = react; // reacción en curso (p. ej. emblema)
+  if (wildReactActive && react.classList.contains("on") && react.getAttribute("src")) realVideo = react; // reacción en curso (p. ej. emblema)
   const src = realVideo.getAttribute("src");
   if (!src || !realVideo.classList.contains("on")) {
     // nada en pantalla (p. ej. la reacción ya terminó): arranca el reposo de la Wild desde su primer cuadro
