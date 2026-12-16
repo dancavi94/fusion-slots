@@ -989,6 +989,48 @@ dialog::backdrop { background: rgba(4,2,10,0.78); }
   .lines-grid { grid-template-columns: repeat(4, 1fr); }
   .mini-grid { grid-template-columns: repeat(5, 8px); grid-template-rows: repeat(3, 8px); }
 }
+
+/* ---- Fusión con salto: escenario a pantalla completa ---- */
+.leap-theater { position: fixed; inset: 0; z-index: 60; pointer-events: none; display: none; }
+.leap-theater.on { display: block; }
+.lt-dim { position: absolute; inset: 0; opacity: 0; background: radial-gradient(circle at 50% 45%, rgba(24,8,40,0.8), rgba(4,0,10,0.93) 70%); }
+.lt-frame {
+  position: absolute; overflow: hidden; border-radius: 16px; background: #120a1e;
+  border: 2px solid rgba(255,46,200,0.75);
+  box-shadow: 0 0 22px rgba(255,46,200,0.45), 0 0 50px rgba(34,230,255,0.22), 0 0 0 1px rgba(255,255,255,0.08);
+}
+.lt-frame .lt-base, .lt-frame .lt-v { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }
+.lt-frame .lt-v { opacity: 0; background: #9a9298; }
+.lt-frame .lt-v.on { opacity: 1; }
+.lt-chica {
+  position: absolute; overflow: hidden; border-radius: 12px; background: #120a1e; z-index: 3;
+  border: 2px solid var(--chip);
+  animation: fullGlow .7s ease-in-out infinite alternate;
+}
+.lt-chica .lt-portrait, .lt-chica .lt-jump { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; transition: opacity .25s; }
+.lt-chica .lt-jump { opacity: 0; }
+.lt-chica .lt-jump.on { opacity: 1; transition: none; }
+.lt-chica.empty .lt-portrait { opacity: 0.12; }
+.lt-chica.flying { z-index: 6; }
+.lt-sprite { position: absolute; z-index: 5; display: none; background-repeat: no-repeat; filter: drop-shadow(0 0 10px var(--chip)) drop-shadow(0 0 3px #fff); }
+.lt-sprite.on { display: block; }
+.lt-fx { position: absolute; inset: 0; z-index: 4; overflow: hidden; }
+.lt-trail, .lt-spark { position: absolute; display: block; border-radius: 50%; pointer-events: none; }
+.lt-spark { width: 16px; height: 16px; }
+.lt-flash { position: absolute; inset: 0; z-index: 8; opacity: 0;
+  background: radial-gradient(circle at var(--fx, 50%) var(--fy, 45%), #fff 0%, rgba(255,255,255,0.95) 28%, rgba(255,244,220,0.7) 55%, rgba(255,255,255,0.15) 100%); }
+.lt-title {
+  position: absolute; left: 50%; top: 50%; z-index: 7; transform: translate(-50%, -50%) scale(0.6); opacity: 0;
+  display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center;
+  transition: opacity .35s, transform .45s cubic-bezier(.2,1.6,.4,1);
+}
+.lt-title.on { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.lt-title b { font-size: clamp(2.2rem, 9vw, 4.2rem); font-weight: 900; letter-spacing: 0.06em; color: #fff3c4;
+  text-shadow: 0 0 10px #ffd56a, 0 0 26px #ffb347, 0 3px 0 #7a4a00, 0 0 44px var(--chip); }
+.lt-title span { font-size: clamp(0.95rem, 3.6vw, 1.3rem); font-weight: 800; color: #2a1600; padding: 4px 14px; border-radius: 99px;
+  background: linear-gradient(90deg, #ffd56a, #fff1b8, #ffb347); box-shadow: 0 0 14px rgba(255,213,106,0.8); }
+.sym.fused.has-fimg::after { display: none; }
+.gal-fimg { width: 34px; height: 34px; border-radius: 8px; object-fit: cover; vertical-align: middle; margin-right: 6px; border: 1px solid var(--gold); }
 </style>
 </head>
 <body>
@@ -1270,12 +1312,28 @@ const CONFIG = {
     win:     { clips: [{ webm: "assets/wild/wild_win_center.webm", mp4: "assets/wild/wild_win_center.mp4" }] },
     happy:   { clips: [] },
     sad:     { clips: [] },
+    /* surprised: la Wild sorprendida mientras el centro crece y la chica salta hacia ella (fusión con salto).
+       hitAt: segundo del clip con los brazos abiertos; el impacto se sincroniza a ese momento (corta ahí).
+       Lista vacía = sigue el reposo. */
+    surprised: { clips: [{ webm: "assets/wild/wild_surprised.webm", mp4: "assets/wild/wild_surprised.mp4" }], hitAt: 1.9 },
   },
   /* Clips de la secuencia de Fusión por chica (null = efecto provisional):
      fuseIn: la fusión en el centro · fusionIdle: reposo durante los giros gratis (bucle)
      fusionHappy: premio durante los giros gratis · separate: la separación al terminar */
   fusion: {
-    chica1: { fuseIn: null, fusionIdle: null, fusionHappy: null, separate: null },
+    /* Chica 1: fusión con salto. leap: jump = su salto dentro del marco (desde su retrato hasta que despega),
+       sprite = hoja de cuadros WebP con transparencia del vuelo (cols x rows, frames), fuseFrom = segundo del
+       video de fusión donde empieza tras el impacto. still = imagen de la fusión (centro y galería).
+       separate = la fusión en reversa completa, con el humo. */
+    chica1: {
+      fuseIn:      { webm: "assets/fusion/c1_fuse.webm",     mp4: "assets/fusion/c1_fuse.mp4" },
+      fusionIdle:  { webm: "assets/fusion/c1_idle.webm",     mp4: "assets/fusion/c1_idle.mp4" },
+      fusionHappy: { webm: "assets/fusion/c1_happy.webm",    mp4: "assets/fusion/c1_happy.mp4" },
+      separate:    { webm: "assets/fusion/c1_separate.webm", mp4: "assets/fusion/c1_separate.mp4" },
+      still: "assets/fusion/chica1_fusion_portrait.webp",
+      leap: { jump: { webm: "assets/fusion/c1_jump.webm", mp4: "assets/fusion/c1_jump.mp4" }, jumpDur: 2.625, jumpRate: 1.3,
+              sprite: "assets/fusion/c1_leap_sprite.webp", cols: 6, rows: 3, frames: 18, fuseFrom: 1.0 },
+    },
     chica2: { fuseIn: null, fusionIdle: null, fusionHappy: null, separate: null },
     chica3: { fuseIn: null, fusionIdle: null, fusionHappy: null, separate: null },
     chica4: { fuseIn: null, fusionIdle: null, fusionHappy: null, separate: null },
@@ -1294,6 +1352,9 @@ const CONFIG = {
   },
   // Tiempos (ms) de los efectos provisionales de la secuencia
   fusionFx: { glow: 750, beam: 700, merge: 950, flash: 520, hold: 900, split: 1100 },
+  // Tiempos (ms) de la fusión con salto: oscurecer, crecer el centro, vuelo (con cámara lenta), vuelo de regreso,
+  // "¡FUSIÓN!" en pantalla y regreso del centro a su lugar
+  leapFx: { dimIn: 500, expand: 700, flight: 1200, flightBack: 950, titleHold: 1900, shrink: 700 },
 
   /* Símbolos. image: null por ahora; si pones una ruta, se usa <img> en lugar del distintivo. */
   symbols: {
@@ -1305,6 +1366,7 @@ const CONFIG = {
               pays: [0,0,0,50,250,1000] },
     chica1: { id: "chica1", name: "Chica 1",      kind: "high",
               image: "assets/chica1.webp",
+              fusedImage: "assets/fusion/chica1_fusion.webp", // ícono de su versión Fusión en los rodillos
               winVideo: { webm: "assets/chica1_win.webm", mp4: "assets/chica1_win.mp4" },
               pays: [0,0,0,25,100,500] },
     chica2: { id: "chica2", name: "Chica 2",      kind: "high",
@@ -1549,9 +1611,10 @@ function symbolHTML(id, opts) {
   const o = opts || {};
   const fused = o.fused != null ? o.fused : (!o.plain && isFused(id));
   if (def.image) {
-    const src = String(def.image).replace(/"/g, "&quot;");
+    const fimg = fused && def.fusedImage;
+    const src = String(fimg || def.image).replace(/"/g, "&quot;");
     const tag = def.kind === "wild" ? `<div class="sym-tag">WILD</div>` : "";
-    return `<div class="sym sym-img sym-${id}${fused ? " fused" : ""}" data-id="${id}"><img class="sym-still" alt="${def.name}" src="${src}" draggable="false">${tag}</div>`;
+    return `<div class="sym sym-img sym-${id}${fused ? " fused" : ""}${fimg ? " has-fimg" : ""}" data-id="${id}"><img class="sym-still" alt="${def.name}" src="${src}" draggable="false">${tag}</div>`;
   }
   if (def.kind === "low") {
     return `<div class="sym sym-letter sym-${id}" data-id="${id}"><div class="gem"><span class="letter">${id}</span></div></div>`;
@@ -2005,6 +2068,8 @@ function videoSymsFor(highlightedCells) {
     const symEl = cell && cell.querySelector(".sym");
     if (!symEl || out.includes(symEl)) return;
     const def = CONFIG.symbols[symEl.dataset.id];
+    // Versión Fusión con ícono propio y sin clip propio: no usa el clip de la chica normal, pulsa
+    if (symEl.classList.contains("has-fimg")) return;
     if (def && def.winVideo) out.push(symEl);
   });
   return out;
@@ -2544,7 +2609,7 @@ function updateFeatureUI() {
     $("fs-left").textContent = state.fs.left;
     $("fs-total").textContent = state.fs.total;
     $("fs-won").textContent = fmt(state.fs.won);
-    $("fs-fused").innerHTML = state.fs.fused.map((id) => `<img src="${CONFIG.symbols[id].image}" alt="${CONFIG.symbols[id].name}">`).join("");
+    $("fs-fused").innerHTML = state.fs.fused.map((id) => `<img src="${CONFIG.symbols[id].fusedImage || CONFIG.symbols[id].image}" alt="${CONFIG.symbols[id].name}">`).join("");
   }
   if (!state.spinning && !state.fusionBusy && state.wildState !== "happy") setWildState(baseWildState());
 }
@@ -2720,6 +2785,13 @@ function setWildState(s) {
   if (state.fusionBusy) return;
   if (wildReactActive) return; // la reacción en curso manda hasta que termina
   if (state.fs) {
+    const f = CONFIG.fusion[state.fs.fused[0]] || {};
+    if (f.fusionIdle) {
+      stopStageClip();
+      fusionCenterIdle(f);
+      if (s === "happy" && f.fusionHappy && !fcHappyOn) fusionCenterHappy(f);
+      return;
+    }
     hideWildIdle();
     const clip = stateClip(s);
     const loop = s === "idle" || s === "excited";
@@ -2756,7 +2828,7 @@ function applyStage() {
   ["ws-wild", "ws-chica"].forEach((k) => { $(k).getAnimations().forEach((a) => a.cancel()); $(k).style.transform = ""; $(k).style.opacity = ""; });
   if (fs) {
     const id = fs.fused[0];
-    $("ws-chica").src = CONFIG.portraits[id];
+    $("ws-chica").src = (CONFIG.fusion[id] && CONFIG.fusion[id].still) || CONFIG.portraits[id];
     $("ws-chica").alt = "Fusión " + CONFIG.symbols[id].name;
     stage.classList.add("fusion");
     stage.dataset.phase = "fs";
@@ -2765,7 +2837,8 @@ function applyStage() {
     stage.dataset.phase = "idle";
   }
   document.querySelectorAll(".cmeter.fusing").forEach((el) => el.classList.remove("fusing"));
-  if (fs) { cancelWildReaction(); hideWildIdle(); }
+  if (fs) { cancelWildReaction(); if (!(CONFIG.fusion[fs.fused[0]] || {}).fusionIdle) hideWildIdle(); }
+  else stopFusionCenter();
 }
 
 const anim = (el, frames, opts) => el.animate(frames, Object.assign({ fill: "forwards", easing: "ease-in-out" }, opts)).finished.catch(() => {});
@@ -2808,6 +2881,7 @@ async function flashCenter(ms, atPeak) {
 /* Secuencia de Fusión de una chica: brillo en su marco → rayo al centro → ambas lado a lado se juntan
    y se funden con un destello → "Fusión" (su retrato con marco dorado). Cada paso acepta un clip en CONFIG.fusion. */
 async function runFusionSequence(id) {
+  if ((CONFIG.fusion[id] || {}).leap) return runLeapFusion(id);
   cancelWildReaction();
   hideWildIdle();
   const fx = CONFIG.fusionFx;
@@ -2862,6 +2936,7 @@ async function runFusionSequence(id) {
 /* Separación al terminar sus giros gratis: las imágenes se separan, la chica regresa a su marco y
    el centro vuelve a la Wild. Acepta un clip en CONFIG.fusion[id].separate. */
 async function runSeparation(id) {
+  if ((CONFIG.fusion[id] || {}).leap) return runLeapSeparation(id);
   cancelWildReaction();
   const fx = CONFIG.fusionFx;
   const clips = CONFIG.fusion[id] || {};
@@ -2893,6 +2968,509 @@ async function runSeparation(id) {
   stage.classList.remove("merging", "fusion");
   [wild, chica].forEach((el) => { el.getAnimations().forEach((a) => a.cancel()); });
   stage.dataset.phase = "idle";
+}
+
+
+/* ---------- Fusión con salto (opción 4) ----------
+   Para las chicas con CONFIG.fusion[id].leap: su marco brilla → las otras 3 se esconden hacia sus esquinas,
+   se oscurece el fondo y el centro crece → ella salta en su marco y sale volando (recorte sin fondo,
+   hoja de cuadros WebP con transparencia, funciona en iPhone) en arco hasta la Wild, con estela y
+   cámara lenta → impacto (destello, sacudida, chispas) → video de fusión → destello (tapa el cambio de
+   tamaño) → reposo de la fusión + "¡FUSIÓN!" → el centro vuelve a su lugar.
+   Separación: el centro crece → la fusión en reversa con el humo → ella sale de la Wild y regresa
+   volando a su esquina → todo vuelve a su lugar. Las chicas sin "leap" usan la secuencia anterior. */
+const leapSprites = {};
+function preloadLeapSprite(src) {
+  if (!src) return Promise.resolve(false);
+  if (!leapSprites[src]) leapSprites[src] = new Promise((res) => {
+    const im = new Image();
+    im.onload = () => res(true);
+    im.onerror = () => res(false);
+    im.src = src;
+    setTimeout(() => res(false), 9000);
+  });
+  return leapSprites[src];
+}
+function leapForceFrame() { return debugParams().get("leapfb") === "1"; } // prueba del respaldo (vuela el marco entero)
+const leapBox = (el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
+const boxCss = (b) => ({ left: b.x + "px", top: b.y + "px", width: b.w + "px", height: b.h + "px" });
+function placeBox(el, b) { Object.assign(el.style, boxCss(b)); }
+function animBox(el, a, b, ms, easing) {
+  placeBox(el, b);
+  return el.animate([boxCss(a), boxCss(b)], { duration: ms, easing: easing || "cubic-bezier(.2,.8,.2,1)" }).finished.catch(() => {});
+}
+function leapLayout(chicaBox) {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const h = Math.min(vh * 0.8, vw * 0.92 * 1.5), w = h / 1.5;
+  const big = { x: (vw - w) / 2, y: (vh - h) / 2, w, h };
+  const ch = Math.max(chicaBox.h, Math.min(big.h * 0.34, 240));
+  const cw = ch * (chicaBox.w / chicaBox.h || 2 / 3);
+  const launch = { x: Math.max(8, big.x - cw * 0.55), y: Math.max(8, Math.min(vh - ch - 12, big.y + big.h - ch * 0.85)), w: cw, h: ch };
+  const th = big.h * 0.64, tw = th / 1.5;
+  const target = { x: big.x + (big.w - tw) / 2, y: big.y + big.h * 0.47 - th / 2, w: tw, h: th };
+  return { big, launch, target };
+}
+function ltVideo(cls) {
+  const v = document.createElement("video");
+  v.className = cls;
+  v.muted = true; v.playsInline = true; v.preload = "auto";
+  v.setAttribute("muted", ""); v.setAttribute("playsinline", ""); v.setAttribute("webkit-playsinline", "");
+  v.disablePictureInPicture = true;
+  return v;
+}
+function ltLoad(v, clip, loop) {
+  const src = realClipSrc(clip);
+  if (!src) return false;
+  v.loop = !!loop;
+  if (v.getAttribute("src") !== src) v.src = src;
+  return true;
+}
+function ltSeek(v, t) {
+  return new Promise((res) => {
+    const go = () => { try { v.currentTime = t; } catch (e) { /* sin metadatos */ } res(); };
+    if (v.readyState >= 1) go();
+    else { v.addEventListener("loadedmetadata", go, { once: true }); setTimeout(res, 2500); }
+  });
+}
+function ltPlay(v) { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
+function ltEnded(v, from, rate) {
+  const dur = isFinite(v.duration) && v.duration > 0 ? v.duration : 8.5;
+  const maxMs = Math.max(0, dur - (from || 0)) / (rate || 1) * 1000 + 1500;
+  return new Promise((res) => {
+    let done = false;
+    const fin = () => { if (done) return; done = true; v.removeEventListener("ended", fin); v.removeEventListener("error", fin); clearTimeout(g); res(); };
+    v.addEventListener("ended", fin);
+    v.addEventListener("error", fin);
+    const g = setTimeout(fin, maxMs);
+  });
+}
+function buildTheater(id) {
+  const old = $("leap-theater");
+  if (old) old.remove();
+  const root = document.createElement("div");
+  root.className = "leap-theater";
+  root.id = "leap-theater";
+  root.style.setProperty("--chip", CONFIG.chicas[id].color);
+  root.innerHTML = '<div class="lt-dim"></div><div class="lt-frame"><img class="lt-base" alt="" draggable="false"></div>' +
+    '<div class="lt-chica"><img class="lt-portrait" alt="" draggable="false"></div><div class="lt-sprite"></div>' +
+    '<div class="lt-fx"></div><div class="lt-title"><b>¡FUSIÓN!</b><span></span></div><div class="lt-flash"></div>';
+  document.body.appendChild(root);
+  const q = (s) => root.querySelector(s);
+  const T = { root, dim: q(".lt-dim"), frame: q(".lt-frame"), base: q(".lt-base"), chica: q(".lt-chica"), portrait: q(".lt-portrait"),
+    sprite: q(".lt-sprite"), fx: q(".lt-fx"), title: q(".lt-title"), flash: q(".lt-flash"), z: 2 };
+  T.base.src = CONFIG.portraits.wild;
+  T.vIdle = ltVideo("lt-v"); T.vSurp = ltVideo("lt-v"); T.vMain = ltVideo("lt-v");
+  T.frame.append(T.vIdle, T.vSurp, T.vMain);
+  T.jump = ltVideo("lt-jump");
+  T.chica.appendChild(T.jump);
+  T.portrait.src = CONFIG.portraits[id];
+  return T;
+}
+// Muestra un video del marco grande encima de los demás (con fundido opcional)
+function ltShow(T, v, fadeMs) {
+  v.style.zIndex = String(++T.z);
+  v.classList.add("on");
+  const others = [T.vIdle, T.vSurp, T.vMain].filter((x) => x !== v);
+  const hideOthers = () => others.forEach((x) => { if (Number(x.style.zIndex || 0) < Number(v.style.zIndex)) { x.pause(); x.classList.remove("on"); } });
+  if (fadeMs > 0) { v.animate([{ opacity: 0 }, { opacity: 1 }], { duration: fadeMs }).finished.then(hideOthers).catch(() => {}); }
+  else hideOthers();
+}
+function ltFlash(T, inMs, outMs, atPeak, cx, cy) {
+  if (cx != null) { T.flash.style.setProperty("--fx", cx + "px"); T.flash.style.setProperty("--fy", cy + "px"); }
+  return anim(T.flash, [{ opacity: 0 }, { opacity: 1 }], { duration: inMs, easing: "ease-out" })
+    .then(() => { if (atPeak) atPeak(); return anim(T.flash, [{ opacity: 1 }, { opacity: 0 }], { duration: outMs, easing: "ease-in" }); });
+}
+function ltSparks(T, x, y, colors, n, spread) {
+  for (let i = 0; i < n; i++) {
+    const s = document.createElement("i");
+    s.className = "lt-spark";
+    const c = colors[i % colors.length];
+    s.style.background = "radial-gradient(circle, #fff 0%, " + c + " 45%, transparent 70%)";
+    s.style.left = x + "px"; s.style.top = y + "px";
+    T.fx.appendChild(s);
+    const a = Math.random() * Math.PI * 2, d = (spread || 150) * (0.45 + Math.random() * 0.75);
+    const sz = 0.6 + Math.random() * 1.1;
+    s.animate([{ transform: "translate(-50%,-50%) scale(" + sz + ")", opacity: 1 },
+      { transform: "translate(calc(-50% + " + Math.cos(a) * d + "px), calc(-50% + " + Math.sin(a) * d + "px)) scale(0.2)", opacity: 0 }],
+      { duration: 650 + Math.random() * 450, easing: "cubic-bezier(.1,.7,.3,1)" }).finished.then(() => s.remove()).catch(() => s.remove());
+  }
+}
+function ltTrail(T, color) {
+  return (x, y, w) => {
+    const d = document.createElement("i");
+    d.className = "lt-trail";
+    const sz = Math.max(10, w * 0.16);
+    d.style.width = d.style.height = sz + "px";
+    d.style.left = x + (Math.random() - 0.5) * w * 0.25 + "px";
+    d.style.top = y + (Math.random() - 0.5) * w * 0.25 + "px";
+    d.style.background = "radial-gradient(circle, #fff 0%, " + color + " 40%, transparent 70%)";
+    T.fx.appendChild(d);
+    d.animate([{ opacity: 0.95, transform: "translate(-50%,-50%) scale(1)" }, { opacity: 0, transform: "translate(-50%,-50%) scale(0.25)" }],
+      { duration: 520, easing: "ease-out" }).finished.then(() => d.remove()).catch(() => d.remove());
+  };
+}
+function ltShake(el) {
+  return anim(el, [{ transform: "translate(0,0)" }, { transform: "translate(-9px,5px)" }, { transform: "translate(8px,-6px)" },
+    { transform: "translate(-6px,-4px)" }, { transform: "translate(5px,5px)" }, { transform: "translate(-2px,2px)" }, { transform: "translate(0,0)" }],
+    { duration: 440, easing: "linear" });
+}
+function setSpriteFrame(el, L, k) {
+  const cols = L.cols, rows = L.rows;
+  el.style.backgroundPosition = (cols > 1 ? (k % cols) / (cols - 1) * 100 : 0) + "% " + (rows > 1 ? Math.floor(k / cols) / (rows - 1) * 100 : 0) + "%";
+}
+// Vuelo en arco (curva cuadrática) de una caja a otra; warp = puntos [t, avance] para la cámara lenta
+function flyAlong(el, a, b, ms, o) {
+  const warp = o.warp || [[0, 0], [1, 1]];
+  const ac = { x: a.x + a.w / 2, y: a.y + a.h / 2 }, bc = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+  const lift = Math.max(50, Math.abs(bc.x - ac.x) * 0.45 + Math.max(0, ac.y - bc.y) * 0.15);
+  const cc = { x: (ac.x + bc.x) / 2, y: Math.min(ac.y, bc.y) - lift };
+  return new Promise((res) => {
+    const t0 = performance.now();
+    let lastTrail = 0, finished = false;
+    const guard = setTimeout(() => { if (!finished) { finished = true; placeBox(el, b); if (o.onStep) o.onStep(1, 1); res(); } }, ms + 1500);
+    const step = (now) => {
+      if (finished) return;
+      const t = Math.min(1, (now - t0) / ms);
+      let u = t;
+      for (let i = 1; i < warp.length; i++) {
+        if (t <= warp[i][0]) { const t1 = warp[i - 1][0], u1 = warp[i - 1][1], t2 = warp[i][0], u2 = warp[i][1]; u = u1 + (u2 - u1) * ((t - t1) / Math.max(1e-6, t2 - t1)); break; }
+      }
+      const k = 1 - u;
+      const x = k * k * ac.x + 2 * k * u * cc.x + u * u * bc.x, y = k * k * ac.y + 2 * k * u * cc.y + u * u * bc.y;
+      const w = a.w + (b.w - a.w) * u, h = a.h + (b.h - a.h) * u;
+      placeBox(el, { x: x - w / 2, y: y - h / 2, w, h });
+      if (o.onStep) o.onStep(u, t);
+      if (o.trail && now - lastTrail > 28) { lastTrail = now; o.trail(x, y + h * 0.05, w); }
+      if (t < 1) requestAnimationFrame(step);
+      else { finished = true; clearTimeout(guard); res(); }
+    };
+    requestAnimationFrame(step);
+  });
+}
+// Las otras 3 chicas se esconden hacia sus esquinas (hide = true) o regresan
+function leapOthers(id, hide, ms) {
+  const host = $("chica-stage").getBoundingClientRect();
+  const cx = host.left + host.width / 2, cy = host.top + host.height / 2;
+  CHICA_IDS.filter((c) => c !== id).forEach((c) => {
+    const el = document.querySelector('.cmeter[data-chica="' + c + '"]');
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const dx = (r.left + r.width / 2 < cx ? -1 : 1) * 26, dy = (r.top + r.height / 2 < cy ? -1 : 1) * 18;
+    const off = { opacity: 0, transform: "translate(" + dx + "px," + dy + "px) scale(0.7)" }, on = { opacity: 1, transform: "none" };
+    el.getAnimations().forEach((x) => x.cancel());
+    if (hide) el.animate([on, off], { duration: ms, easing: "ease-in", fill: "forwards" });
+    else el.animate([off, on], { duration: ms, easing: "ease-out" });
+  });
+}
+function leapSpriteReady(L) {
+  if (leapForceFrame()) return Promise.resolve(false);
+  return Promise.race([preloadLeapSprite(L.sprite), sleep(2500).then(() => false)]);
+}
+function prepSprite(T, L, mirror) {
+  T.sprite.style.backgroundImage = 'url("' + L.sprite + '")';
+  T.sprite.style.backgroundSize = (L.cols * 100) + "% " + (L.rows * 100) + "%";
+  T.sprite.style.transform = mirror ? "scaleX(-1)" : "";
+}
+async function leapExpand(T, id, meterEl, wsFrameBox, chicaBox, lay, fx) {
+  placeBox(T.frame, wsFrameBox);
+  placeBox(T.chica, chicaBox);
+  T.root.classList.add("on");
+  meterEl.querySelector(".cframe").style.visibility = "hidden";
+  leapOthers(id, true, 450);
+  await Promise.all([
+    anim(T.dim, [{ opacity: 0 }, { opacity: 1 }], { duration: fx.dimIn, easing: "ease-out" }),
+    animBox(T.frame, wsFrameBox, lay.big, fx.expand),
+    animBox(T.chica, chicaBox, lay.launch, fx.expand),
+  ]);
+}
+async function leapCollapse(T, id, meterEl, fx) {
+  const stage = $("wild-stage");
+  const wsBox = leapBox(stage.querySelector(".ws-frame"));
+  const cBox = leapBox(meterEl.querySelector(".cframe"));
+  leapOthers(id, false, fx.shrink);
+  T.title.classList.remove("on");
+  await Promise.all([
+    animBox(T.frame, leapBox(T.frame), wsBox, fx.shrink, "cubic-bezier(.5,0,.3,1)"),
+    animBox(T.chica, leapBox(T.chica), cBox, fx.shrink, "cubic-bezier(.5,0,.3,1)"),
+    anim(T.dim, [{ opacity: 1 }, { opacity: 0 }], { duration: fx.shrink, easing: "ease-in" }),
+  ]);
+  meterEl.querySelector(".cframe").style.visibility = "";
+  await anim(T.root, [{ opacity: 1 }, { opacity: 0 }], { duration: 220 });
+  T.root.remove();
+}
+// Copia el video que se ve en el centro real al marco grande (mismo cuadro), o la imagen fija si no hay video
+async function leapCopyCenter(T, realVideo, v) {
+  const react = $("ws-react-video");
+  if (react.classList.contains("on") && react.getAttribute("src")) realVideo = react; // reacción en curso (p. ej. emblema)
+  const src = realVideo.getAttribute("src");
+  if (!src || !realVideo.classList.contains("on")) {
+    // nada en pantalla (p. ej. la reacción ya terminó): arranca el reposo de la Wild desde su primer cuadro
+    if (!ltLoad(v, pickFromPool("idle"), true)) return false;
+    await ltSeek(v, 0);
+    ltShow(T, v, 0);
+    ltPlay(v);
+    return true;
+  }
+  v.loop = realVideo.loop;
+  v.src = src;
+  await ltSeek(v, realVideo.currentTime || 0);
+  ltShow(T, v, 0);
+  ltPlay(v);
+  return true;
+}
+
+async function runLeapFusion(id) {
+  const clips = CONFIG.fusion[id], L = clips.leap, fx = CONFIG.leapFx, color = CONFIG.chicas[id].color;
+  const stage = $("wild-stage");
+  const meterEl = document.querySelector('.cmeter[data-chica="' + id + '"]');
+  cancelWildReaction();
+  stopStageClip();
+  stage.dataset.state = "idle";
+  // 1. Su marco brilla en su color (5/5)
+  stage.dataset.phase = "glow";
+  meterEl.classList.add("fusing");
+  if (SFX.spinClick) SFX.spinClick();
+  const spriteP = leapSpriteReady(L);
+  await sleep(CONFIG.fusionFx.glow);
+  const T = buildTheater(id);
+  try {
+    const wsBox = leapBox(stage.querySelector(".ws-frame")), cBox = leapBox(meterEl.querySelector(".cframe"));
+    const lay = leapLayout(cBox);
+    await leapCopyCenter(T, $("ws-idle-video"), T.vIdle);
+    // precarga: salto, sorpresa de la Wild y fusión
+    ltLoad(T.jump, L.jump, false);
+    const surpClip = pickFromPool("surprised");
+    const hasSurp = !!surpClip && ltLoad(T.vSurp, surpClip, false);
+    ltLoad(T.vMain, clips.fuseIn, false);
+    // 2. Las demás se esconden, se oscurece el fondo y el centro crece
+    stage.dataset.phase = "stage";
+    await leapExpand(T, id, meterEl, wsBox, cBox, lay, fx);
+    hideWildIdle();
+    // 3. Salta en su marco (desde su retrato)
+    stage.dataset.phase = "jump";
+    const rate = L.jumpRate || 1;
+    const jumpMs = (L.jumpDur || 2.625) / rate * 1000;
+    const hitAt = (CONFIG.wildStates.surprised && CONFIG.wildStates.surprised.hitAt) || 1.9;
+    let surpTimer = null;
+    const startSurprised = () => { if (!hasSurp) return; ltSeek(T.vSurp, 0).then(() => { ltPlay(T.vSurp); ltShow(T, T.vSurp, 220); stage.dataset.wild = "surprised"; }); };
+    if (hasSurp) surpTimer = setTimeout(startSurprised, Math.max(0, jumpMs - (hitAt * 1000 - fx.flight)));
+    await ltSeek(T.jump, 0);
+    T.jump.playbackRate = rate;
+    T.jump.classList.add("on");
+    ltPlay(T.jump);
+    await ltEnded(T.jump, 0, rate);
+    // 4. Sale volando de su marco en arco hasta la Wild, con estela y cámara lenta antes del impacto
+    stage.dataset.phase = "leap";
+    const spriteOk = await spriteP;
+    const from = leapBox(T.chica);
+    let flyer;
+    if (spriteOk) {
+      flyer = T.sprite;
+      prepSprite(T, L, lay.target.x + lay.target.w / 2 < from.x + from.w / 2);
+      setSpriteFrame(flyer, L, 0);
+      placeBox(flyer, from);
+      flyer.classList.add("on");
+      T.jump.classList.remove("on");
+      T.chica.classList.add("empty");
+    } else {
+      flyer = T.chica; // respaldo: vuela el marco entero con ella adentro
+      T.chica.classList.add("flying");
+    }
+    if (surpTimer && !T.vSurp.classList.contains("on")) { clearTimeout(surpTimer); surpTimer = null; startSurprised(); }
+    await flyAlong(flyer, from, lay.target, fx.flight, {
+      warp: [[0, 0], [0.5, 0.62], [0.86, 0.8], [1, 1]],
+      trail: ltTrail(T, color),
+      onStep: spriteOk ? (u) => setSpriteFrame(flyer, L, Math.min(L.frames - 1, Math.round(u * (L.frames - 1)))) : null,
+    });
+    clearTimeout(surpTimer);
+    // 5. Impacto: destello, sacudida y chispas; ella desaparece dentro de la Wild
+    stage.dataset.phase = "impact";
+    if (typeof SFX.fanfare === "function") SFX.fanfare();
+    const cx = lay.target.x + lay.target.w / 2, cy = lay.target.y + lay.target.h / 2;
+    await ltSeek(T.vMain, L.fuseFrom || 0);
+    await ltFlash(T, 110, 520, () => {
+      flyer.classList.remove("on");
+      if (!spriteOk) T.chica.style.opacity = "0";
+      ltShow(T, T.vMain, 0);
+      ltPlay(T.vMain);
+      ltSparks(T, cx, cy, [color, "#ff2ec8", "#ffffff", color], 34, lay.big.w * 0.55);
+      ltShake(T.frame);
+      T.vSurp.pause();
+    }, cx, cy);
+    // 6. Video de fusión: la explosión revela a la fusionada
+    stage.dataset.phase = "fuse";
+    ltLoad(T.vIdle, clips.fusionIdle, true);
+    ltSeek(T.vIdle, 0);
+    await ltEnded(T.vMain, L.fuseFrom || 0, 1);
+    // 7. Destello corto que tapa el brinco de tamaño (fin de la fusión más cerca que el reposo) → reposo + "¡FUSIÓN!"
+    stage.dataset.phase = "reveal";
+    await ltFlash(T, 140, 420, () => {
+      ltShow(T, T.vIdle, 0);
+      ltPlay(T.vIdle);
+      T.title.querySelector("span").textContent = CONFIG.freeSpins + " giros gratis";
+      T.title.style.top = (lay.big.y + lay.big.h * 0.8) + "px";
+      T.title.classList.add("on");
+      ltSparks(T, lay.big.x + lay.big.w / 2, lay.big.y + lay.big.h * 0.82, ["#ffd56a", color, "#fff"], 24, lay.big.w * 0.5);
+    });
+    await sleep(fx.titleHold);
+    // 8. El centro real ya muestra la fusión en reposo (mismo cuadro) y el marco grande regresa a su lugar
+    stage.dataset.phase = "return";
+    stage.classList.add("fusion");
+    $("ws-chica").src = clips.still || CONFIG.portraits[id];
+    fusionCenterIdle(clips, (T.vIdle.currentTime || 0) + fx.shrink / 1000);
+    await leapCollapse(T, id, meterEl, fx);
+  } finally {
+    const t = $("leap-theater");
+    if (t) t.remove();
+    meterEl.querySelector(".cframe").style.visibility = "";
+    meterEl.classList.remove("fusing");
+    CHICA_IDS.forEach((c) => { const el = document.querySelector('.cmeter[data-chica="' + c + '"]'); if (el) el.getAnimations().forEach((x) => x.cancel()); });
+    delete stage.dataset.wild;
+  }
+  stage.dataset.phase = "fused";
+}
+
+async function runLeapSeparation(id) {
+  const clips = CONFIG.fusion[id], L = clips.leap, fx = CONFIG.leapFx, color = CONFIG.chicas[id].color;
+  const stage = $("wild-stage");
+  const meterEl = document.querySelector('.cmeter[data-chica="' + id + '"]');
+  cancelWildReaction();
+  stopStageClip();
+  stage.dataset.state = "idle";
+  stage.dataset.phase = "split";
+  $("fs-banner").hidden = true;
+  const spriteP = leapSpriteReady(L);
+  const T = buildTheater(id);
+  try {
+    const wsBox = leapBox(stage.querySelector(".ws-frame")), cBox = leapBox(meterEl.querySelector(".cframe"));
+    const lay = leapLayout(cBox);
+    T.base.src = clips.still || CONFIG.portraits[id];
+    await leapCopyCenter(T, $("ws-idle-video"), T.vIdle);
+    T.chica.classList.add("empty");
+    ltLoad(T.vMain, clips.separate, false);
+    const idleClip = pickFromPool("idle");
+    ltLoad(T.vSurp, idleClip, true);
+    await leapExpand(T, id, meterEl, wsBox, cBox, lay, fx);
+    stopFusionCenter();
+    hideWildIdle();
+    // La fusión en reversa con el humo, de principio a fin (termina en la Wild en su pose normal)
+    stage.dataset.phase = "sep";
+    await ltSeek(T.vMain, 0);
+    await ltFlash(T, 120, 300, () => { ltShow(T, T.vMain, 0); ltPlay(T.vMain); });
+    ltSeek(T.vSurp, 0);
+    await ltEnded(T.vMain, 0, 1);
+    // Ella sale de la Wild y regresa volando a su esquina
+    stage.dataset.phase = "return-leap";
+    const spriteOk = await spriteP;
+    const cx = lay.target.x + lay.target.w / 2, cy = lay.target.y + lay.target.h / 2;
+    ltShow(T, T.vSurp, 0);
+    ltPlay(T.vSurp);
+    ltSparks(T, cx, cy, [color, "#ff2ec8", "#fff"], 22, lay.big.w * 0.4);
+    const home = leapBox(T.chica);
+    let flyer;
+    if (spriteOk) {
+      flyer = T.sprite;
+      prepSprite(T, L, home.x + home.w / 2 < cx); // de frente hacia su esquina
+      setSpriteFrame(flyer, L, 0);
+      placeBox(flyer, lay.target);
+      flyer.classList.add("on");
+      flyer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 });
+    } else {
+      flyer = T.chica;
+      T.chica.classList.remove("empty");
+      T.chica.classList.add("flying");
+      placeBox(T.chica, lay.target);
+    }
+    await flyAlong(flyer, lay.target, home, fx.flightBack, {
+      trail: ltTrail(T, color),
+      onStep: spriteOk ? (u) => setSpriteFrame(flyer, L, Math.min(L.frames - 1, Math.round(u * (L.frames - 1)))) : null,
+    });
+    // Llega a su marco
+    stage.dataset.phase = "home";
+    if (spriteOk) flyer.classList.remove("on");
+    T.chica.classList.remove("empty", "flying");
+    anim(T.chica, [{ transform: "scale(1)" }, { transform: "scale(1.1)" }, { transform: "scale(1)" }], { duration: 380 });
+    ltSparks(T, home.x + home.w / 2, home.y + home.h / 2, [color, "#fff"], 16, home.w * 0.9);
+    meterEl.classList.remove("fused");
+    await sleep(450);
+    // El centro real vuelve a la Wild en reposo (mismo clip y cuadro) y todo regresa a su lugar
+    stage.classList.remove("merging", "fusion");
+    $("ws-react-video").classList.remove("on");
+    const iv = $("ws-idle-video");
+    const isrc = realClipSrc(idleClip);
+    if (isrc) {
+      wildIdleCurrent = idleClip;
+      wildIdleIsExcited = false;
+      iv.loop = true;
+      if (iv.getAttribute("src") !== isrc) iv.src = isrc;
+      ltSeek(iv, (T.vSurp.currentTime || 0) + fx.shrink / 1000);
+      iv.classList.add("on");
+      ltPlay(iv);
+    }
+    stage.dataset.phase = "return";
+    await leapCollapse(T, id, meterEl, fx);
+  } finally {
+    const t = $("leap-theater");
+    if (t) t.remove();
+    meterEl.querySelector(".cframe").style.visibility = "";
+    CHICA_IDS.forEach((c) => { const el = document.querySelector('.cmeter[data-chica="' + c + '"]'); if (el) el.getAnimations().forEach((x) => x.cancel()); });
+  }
+  stage.classList.remove("merging", "fusion");
+  stage.dataset.phase = "idle";
+}
+
+/* Centro durante los giros gratis de una chica con clips de fusión: reposo de la fusión en bucle
+   (ws-idle-video) y, al ganar, "fusión feliz" una vez encima (ws-react-video) con fundido de vuelta al reposo. */
+let fcHappyTok = 0, fcHappyOn = false;
+function fusionCenterIdle(f, at) {
+  const v = $("ws-idle-video");
+  const src = realClipSrc(f.fusionIdle);
+  if (!src) return false;
+  v.loop = true;
+  if (v.getAttribute("src") !== src) { v.src = src; if (at) ltSeek(v, at); }
+  v.classList.add("on");
+  if (v.paused) ltPlay(v);
+  return true;
+}
+function fusionCenterHappy(f) {
+  const v = $("ws-react-video");
+  const src = realClipSrc(f.fusionHappy);
+  if (!src) return false;
+  const tok = ++fcHappyTok;
+  fcHappyOn = true;
+  v.getAnimations().forEach((a) => a.cancel());
+  v.onended = v.onerror = null;
+  v.loop = false;
+  if (v.getAttribute("src") !== src) v.src = src;
+  try { v.currentTime = 0; } catch (e) { /* sin metadatos */ }
+  v.classList.add("on");
+  ltPlay(v);
+  const end = () => {
+    if (tok !== fcHappyTok) return;
+    v.onended = v.onerror = null;
+    clearTimeout(g);
+    fusionCenterIdle(f);
+    anim(v, [{ opacity: 1 }, { opacity: 0 }], { duration: 380 }).then(() => {
+      if (tok !== fcHappyTok) return;
+      fcHappyOn = false;
+      v.pause();
+      v.classList.remove("on");
+      v.getAnimations().forEach((a) => a.cancel());
+    });
+  };
+  v.onended = end;
+  v.onerror = end;
+  const g = setTimeout(end, 9000);
+  return true;
+}
+function stopFusionCenter() {
+  fcHappyTok++;
+  fcHappyOn = false;
+  const v = $("ws-react-video");
+  v.onended = v.onerror = null;
+  v.pause();
+  v.classList.remove("on");
+  v.getAnimations().forEach((a) => a.cancel());
 }
 
 // Corre la siguiente fusión pendiente (orden Chica 1 → 4). Una sola sesión a la vez.
@@ -2948,7 +3526,7 @@ function openGallery(id) {
     html += `<div class="gal-acc"><img src="${info.icon}" alt="${info.accessory}" draggable="false"><span>Accesorio:</span><b>${info.accessory}</b></div>`;
   }
   html += `<div class="gal-pays${isWild ? " single" : ""}"><div class="gal-card"><h3>Premios</h3>${payRows(def.pays)}</div>`;
-  if (!isWild) html += `<div class="gal-card fusion"><h3>Fusión</h3>${payRows(CONFIG.fusionPays)}</div>`;
+  if (!isWild) html += `<div class="gal-card fusion"><h3>${def.fusedImage ? `<img class="gal-fimg" src="${def.fusedImage}" alt="">` : ""}Fusión</h3>${payRows(CONFIG.fusionPays)}</div>`;
   html += `</div>`;
   if (!isWild) {
     const T = CONFIG.meterThreshold;
@@ -3113,6 +3691,8 @@ function init() {
   updateFeatureUI();
   buildPaytable();
   probeWinVideoDuration();
+  // Precarga del vuelo de las chicas con fusión con salto
+  setTimeout(() => CHICA_IDS.forEach((id) => { const L = (CONFIG.fusion[id] || {}).leap; if (L) preloadLeapSprite(L.sprite); }), 2500);
   ["pointerdown", "touchstart", "keydown"].forEach((ev) => document.addEventListener(ev, primeWildIdle, { passive: true }));
   // Sesión de giros gratis terminada pero sin resumen (p. ej. recargó la página)
   if (state.fs && state.fs.left <= 0) setTimeout(showFreeSpinsSummary, 300);
