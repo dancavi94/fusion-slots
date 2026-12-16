@@ -3227,19 +3227,29 @@ async function leapExpand(T, id, meterEl, wsFrameBox, chicaBox, lay, fx) {
     animBox(T.chica, chicaBox, lay.launch, fx.expand),
   ]);
 }
-async function leapCollapse(T, id, meterEl, fx) {
+async function leapCollapse(T, id, meterEl, fx, softFrame) {
   const stage = $("wild-stage");
   const wsBox = leapBox(stage.querySelector(".ws-frame"));
   const cBox = leapBox(meterEl.querySelector(".cframe"));
   leapOthers(id, false, fx.shrink);
   T.title.classList.remove("on");
+  const cf = meterEl.querySelector(".cframe");
+  let cfFade = null;
+  if (softFrame) {
+    // final de la separación: su marco real reaparece con un fundido suave mientras el centro se encoge, junto con los otros 3 marcos
+    cf.style.opacity = "0";
+    cf.style.visibility = "";
+    cfFade = anim(cf, [{ opacity: 0 }, { opacity: 1 }], { duration: fx.shrink, easing: "ease-out" });
+  }
   await Promise.all([
     animBox(T.frame, leapBox(T.frame), wsBox, fx.shrink, "cubic-bezier(.5,0,.3,1)"),
     animBox(T.chica, leapBox(T.chica), cBox, fx.shrink, "cubic-bezier(.5,0,.3,1)"),
     anim(T.dim, [{ opacity: 1 }, { opacity: 0 }], { duration: fx.shrink, easing: "ease-in" }),
+    cfFade,
   ]);
-  meterEl.querySelector(".cframe").style.visibility = "";
-  await anim(T.root, [{ opacity: 1 }, { opacity: 0 }], { duration: 220 });
+  cf.style.visibility = "";
+  cf.style.opacity = "";
+  await anim(T.root, [{ opacity: 1 }, { opacity: 0 }], { duration: softFrame ? 420 : 220, easing: "ease-in-out" });
   T.root.remove();
 }
 // Copia el video que se ve en el centro real al marco grande (mismo cuadro), o la imagen fija si no hay video
@@ -3420,46 +3430,14 @@ async function runLeapSeparation(id) {
     await ltFlash(T, 120, 300, () => { ltShow(T, T.vMain, 0); ltPlay(T.vMain); });
     ltSeek(T.vSurp, 0);
     await ltEnded(T.vMain, 0, 1);
-    // Ella sale de la Wild y regresa volando a su esquina
-    stage.dataset.phase = "return-leap";
-    const spriteOk = await spriteP;
-    const wc = leapWildCenter(lay.big);
-    const cx = wc.x, cy = wc.y;
-    const startBox = leapTarget(lay, L, false, 1);
-    ltShow(T, T.vSurp, 0);
+    // Sin salto de regreso: ella ya no sale volando del centro ni se muestra su marco chico durante el final.
+    // La separación termina en la Wild en su pose normal; se pasa con un fundido suave a su reposo.
+    stage.dataset.phase = "sep-end";
+    ltShow(T, T.vSurp, 260);
     ltPlay(T.vSurp);
-    ltSparks(T, cx, cy, [color, "#ff2ec8", "#fff"], 22, lay.big.w * 0.4);
-    const home = cBox; // su esquina, abajo
-    let flyer;
-    if (spriteOk) {
-      flyer = T.sprite;
-      prepSprite(T, L, false);
-      setSpriteFrame(flyer, L, 0);
-      placeBox(flyer, startBox);
-      flyer.classList.add("on");
-      flyer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 });
-    } else {
-      flyer = T.chica;
-      T.chica.classList.remove("empty");
-      T.chica.classList.add("flying");
-      T.chica.style.opacity = "";
-      placeBox(T.chica, leapTarget(lay, L, false, 0.62));
-    }
-    // sale del centro hacia abajo, achicándose hasta su tamaño normal, y llega a su esquina
-    // el salto en reversa: sale en pose de vuelo y va aterrizando mientras baja y se achica
-    await flyAlong(flyer, spriteOk ? startBox : leapTarget(lay, L, false, 0.62), home, fx.flightBack, {
-      trail: ltTrail(T, color),
-      onStep: spriteOk ? (u) => setSpriteFrame(flyer, L, Math.max(0, L.frames - 1 - Math.round(u * (L.frames - 1)))) : null,
-    });
-    // Llega a su marco
-    stage.dataset.phase = "home";
-    T.chica.style.opacity = "";
-    if (spriteOk) flyer.classList.remove("on");
-    T.chica.classList.remove("empty", "flying");
-    anim(T.chica, [{ transform: "scale(1)" }, { transform: "scale(1.1)" }, { transform: "scale(1)" }], { duration: 380 });
-    ltSparks(T, home.x + home.w / 2, home.y + home.h / 2, [color, "#fff"], 16, home.w * 0.9);
+    await sleep(500);
+    // Solo se reinicia el medidor que la activó (como antes)
     meterEl.classList.remove("fused");
-    await sleep(450);
     // El centro real vuelve a la Wild en reposo (mismo clip y cuadro) y todo regresa a su lugar
     stage.classList.remove("merging", "fusion");
     $("ws-react-video").classList.remove("on");
@@ -3475,7 +3453,7 @@ async function runLeapSeparation(id) {
       ltPlay(iv);
     }
     stage.dataset.phase = "return";
-    await leapCollapse(T, id, meterEl, fx);
+    await leapCollapse(T, id, meterEl, fx, true);
   } finally {
     const t = $("leap-theater");
     if (t) t.remove();
