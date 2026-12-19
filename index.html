@@ -664,7 +664,8 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
 .wild-stage.fusion .ws-frame { border-color: var(--gold); box-shadow: 0 0 0 1px #fff3c4, 0 0 22px rgba(255,213,106,0.7), 0 0 44px rgba(255,170,60,0.35); }
 .wild-stage.fusion .ws-wild { opacity: 0; }
 .wild-stage.fusion .ws-chica { opacity: 1; }
-.wild-stage.fusion .ws-label { display: block; }
+/* Daniel pidió quitar la etiqueta dorada "FUSIÓN" de abajo del retrato de la fusión: tapaba las piernas durante el reposo. */
+.wild-stage.fusion .ws-label { display: none; }
 .wild-stage.fusion[data-state="happy"] .ws-frame { box-shadow: 0 0 0 2px #fff3c4, 0 0 32px rgba(255,213,106,0.95), 0 0 60px rgba(255,170,60,0.5); }
 .wild-stage.merging .ws-wild, .wild-stage.merging .ws-chica { opacity: 1; }
 .wild-stage.merging .ws-anim, .wild-stage.merging .ws-frame { animation: none; }
