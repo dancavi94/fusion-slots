@@ -1350,7 +1350,18 @@ const CONFIG = {
               sprite: "assets/fusion/c1_leap_sprite.webp", cols: 6, rows: 3, frames: 18, fuseFrom: 1.0,
               armsUpAt: 0.96, explosionAt: 1.33, landCx: 0.63, landCy: 0.43 },
     },
-    chica2: { fuseIn: null, fusionIdle: null, fusionHappy: null, separate: null },
+    /* Chica 2: fusión "todo en un cuadro" (sin salto). frame: true activa la secuencia de un solo cuadro:
+       los 4 marcos se ocultan, el centro crece y ahí corre el video de fusión (llegan ambas y se fusionan),
+       luego reposo de la fusión; en giros gratis reposo y clip de premio; al terminar, la desfusión
+       (brilla plateado y queda la Wild) y todo regresa. */
+    chica2: {
+      fuseIn:      { webm: "assets/fusion/c2_fuse.webm",     mp4: "assets/fusion/c2_fuse.mp4" },
+      fusionIdle:  { webm: "assets/fusion/c2_idle.webm",     mp4: "assets/fusion/c2_idle.mp4" },
+      fusionHappy: { webm: "assets/fusion/c2_happy.webm",    mp4: "assets/fusion/c2_happy.mp4" },
+      separate:    { webm: "assets/fusion/c2_separate.webm", mp4: "assets/fusion/c2_separate.mp4" },
+      still: "assets/fusion/chica2_fusion_portrait.webp",
+      frame: true,
+    },
     chica3: { fuseIn: null, fusionIdle: null, fusionHappy: null, separate: null },
     chica4: { fuseIn: null, fusionIdle: null, fusionHappy: null, separate: null },
   },
@@ -1387,6 +1398,7 @@ const CONFIG = {
               pays: [0,0,0,25,100,500] },
     chica2: { id: "chica2", name: "Chica 2",      kind: "high",
               image: "assets/chica2.webp",
+              fusedImage: "assets/fusion/chica2_fusion.webp", // ícono de su versión Fusión en los rodillos
               winVideo: { webm: "assets/chica2_win.webm", mp4: "assets/chica2_win.mp4" },
               pays: [0,0,0,20,75,300] },
     chica3: { id: "chica3", name: "Chica 3",      kind: "high",
@@ -2128,6 +2140,11 @@ async function presentWins(wins, highlightIndex, token) {
   state.presentationDuration = presentationDuration(videos);
   document.documentElement.style.setProperty("--win-anim-duration", state.presentationDuration + "s");
   if (token !== state.winAnimToken) return null;
+  // Giros gratis con clip de premio de la fusión: el centro reinicia su clip desde 0 en cada línea, junto con los rodillos
+  if (state.fs && highlightIndex >= 0) {
+    const fcf = CONFIG.fusion[state.fs.fused[0]] || {};
+    if (fcf.frame && fcf.fusionHappy && !state.fusionBusy) fusionCenterHappy(fcf);
+  }
 
   syms.forEach((symEl) => symEl.classList.add("playing-win"));
   await nextFrame();
@@ -2911,6 +2928,7 @@ async function flashCenter(ms, atPeak) {
    y se funden con un destello → "Fusión" (su retrato con marco dorado). Cada paso acepta un clip en CONFIG.fusion. */
 async function runFusionSequence(id) {
   if ((CONFIG.fusion[id] || {}).leap) return runLeapFusion(id);
+  if ((CONFIG.fusion[id] || {}).frame) return runFrameFusion(id);
   cancelWildReaction();
   hideWildIdle();
   const fx = CONFIG.fusionFx;
@@ -2966,6 +2984,7 @@ async function runFusionSequence(id) {
    el centro vuelve a la Wild. Acepta un clip en CONFIG.fusion[id].separate. */
 async function runSeparation(id) {
   if ((CONFIG.fusion[id] || {}).leap) return runLeapSeparation(id);
+  if ((CONFIG.fusion[id] || {}).frame) return runFrameSeparation(id);
   cancelWildReaction();
   const fx = CONFIG.fusionFx;
   const clips = CONFIG.fusion[id] || {};
@@ -3464,6 +3483,182 @@ async function runLeapSeparation(id) {
   stage.dataset.phase = "idle";
 }
 
+/* ---------- Fusión "todo en un cuadro" (Chica 2) ----------
+   Su marco brilla → los 4 marcos de las chicas se ocultan, se oscurece el fondo y el centro crece →
+   fundido del reposo de la Wild (fondo gris) al video de fusión (fondo rojo oscuro) → llegada y fusión →
+   destello corto (el final de la fusión está más cerca que el reposo) → reposo de la fusión + "¡FUSIÓN!" →
+   el centro vuelve a su lugar y siguen los giros gratis (fusión grande a la derecha, letrero a la izquierda).
+   Sin salto, sin vuelo y sin marco chico de la chica.
+   Desfusión: se quita el acomodo de giros gratis → los marcos se ocultan y el centro crece → fundido corto
+   al clip de desfusión → brilla plateado y queda la Wild → fundido al reposo de la Wild → el centro se
+   encoge mientras los 4 marcos reaparecen con fundido suave. */
+function frameHideAll(hide, ms) {
+  const host = $("chica-stage").getBoundingClientRect();
+  const cx = host.left + host.width / 2, cy = host.top + host.height / 2;
+  CHICA_IDS.forEach((c) => {
+    const el = document.querySelector('.cmeter[data-chica="' + c + '"]');
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const dx = (r.left + r.width / 2 < cx ? -1 : 1) * 26, dy = (r.top + r.height / 2 < cy ? -1 : 1) * 18;
+    const off = { opacity: 0, transform: "translate(" + dx + "px," + dy + "px) scale(0.7)" }, on = { opacity: 1, transform: "none" };
+    el.getAnimations().forEach((x) => x.cancel());
+    if (hide) {
+      const wasHidden = el.style.opacity === "0";
+      el.style.opacity = "";
+      el.animate(wasHidden ? [off, off] : [on, off], { duration: ms, easing: "ease-in", fill: "forwards" });
+    }
+    else el.animate([off, on], { duration: ms, easing: "ease-out" });
+  });
+}
+function frameClearMeters() {
+  CHICA_IDS.forEach((c) => { const el = document.querySelector('.cmeter[data-chica="' + c + '"]'); if (el) el.getAnimations().forEach((x) => x.cancel()); });
+}
+async function frameExpand(T, wsFrameBox, lay, fx) {
+  placeBox(T.frame, wsFrameBox);
+  T.chica.style.display = "none";
+  T.root.classList.add("on");
+  frameHideAll(true, 450);
+  await Promise.all([
+    anim(T.dim, [{ opacity: 0 }, { opacity: 1 }], { duration: fx.dimIn, easing: "ease-out" }),
+    animBox(T.frame, wsFrameBox, lay.big, fx.expand),
+  ]);
+}
+// keepHidden: al terminar la fusión los marcos siguen ocultos (empiezan los giros gratis, que los ocultan)
+async function frameCollapse(T, fx, keepHidden) {
+  const stage = $("wild-stage");
+  const wsBox = leapBox(stage.querySelector(".ws-frame"));
+  if (!keepHidden) frameHideAll(false, fx.shrink);
+  T.title.classList.remove("on");
+  await Promise.all([
+    animBox(T.frame, leapBox(T.frame), wsBox, fx.shrink, "cubic-bezier(.5,0,.3,1)"),
+    anim(T.dim, [{ opacity: 1 }, { opacity: 0 }], { duration: fx.shrink, easing: "ease-in" }),
+  ]);
+  await anim(T.root, [{ opacity: 1 }, { opacity: 0 }], { duration: keepHidden ? 220 : 420, easing: "ease-in-out" });
+  T.root.remove();
+}
+
+async function runFrameFusion(id) {
+  const clips = CONFIG.fusion[id], fx = CONFIG.leapFx, color = CONFIG.chicas[id].color;
+  const stage = $("wild-stage");
+  const meterEl = document.querySelector('.cmeter[data-chica="' + id + '"]');
+  cancelWildReaction();
+  stopStageClip();
+  stage.dataset.state = "idle";
+  // 1. Su marco brilla en su color
+  stage.dataset.phase = "glow";
+  meterEl.classList.add("fusing");
+  if (SFX.spinClick) SFX.spinClick();
+  await sleep(CONFIG.fusionFx.glow);
+  const T = buildTheater(id);
+  let keepHidden = false;
+  try {
+    const wsBox = leapBox(stage.querySelector(".ws-frame")), cBox = leapBox(meterEl.querySelector(".cframe"));
+    const lay = leapLayout(cBox);
+    await leapCopyCenter(T, $("ws-idle-video"), T.vIdle);
+    ltLoad(T.vMain, clips.fuseIn, false);
+    ltLoad(T.vSurp, clips.fusionIdle, true);
+    // 2. Los 4 marcos se ocultan, se oscurece el fondo y el centro crece
+    stage.dataset.phase = "stage";
+    await frameExpand(T, wsBox, lay, fx);
+    hideWildIdle();
+    // 3. Destello suave que tapa el cambio del reposo de la Wild (fondo gris) al video de fusión (fondo rojo oscuro)
+    stage.dataset.phase = "arrive";
+    await ltSeek(T.vMain, 0);
+    await ltFlash(T, 160, 380, () => { ltShow(T, T.vMain, 0); ltPlay(T.vMain); }, null, null, 0.85);
+    await ltEnded(T.vMain, 0, 1);
+    // 4. Destello corto que tapa el brinco de tamaño → reposo de la fusión + "¡FUSIÓN!"
+    stage.dataset.phase = "reveal";
+    await ltSeek(T.vSurp, 0);
+    await ltFlash(T, 140, 420, () => {
+      ltShow(T, T.vSurp, 0);
+      ltPlay(T.vSurp);
+      T.title.querySelector("span").textContent = CONFIG.freeSpins + " giros gratis";
+      T.title.style.top = (lay.big.y + lay.big.h * 0.8) + "px";
+      T.title.classList.add("on");
+      ltSparks(T, lay.big.x + lay.big.w / 2, lay.big.y + lay.big.h * 0.82, ["#ffd56a", color, "#fff"], 24, lay.big.w * 0.5);
+    });
+    await sleep(fx.titleHold);
+    // 5. El centro real ya muestra la fusión en reposo (mismo cuadro) y el marco grande regresa a su lugar.
+    //    Los 4 marcos siguen ocultos: enseguida empiezan los giros gratis.
+    stage.dataset.phase = "return";
+    stage.classList.add("fusion");
+    $("ws-chica").src = clips.still || CONFIG.portraits[id];
+    fusionCenterIdle(clips, (T.vSurp.currentTime || 0) + fx.shrink / 1000);
+    keepHidden = true;
+    await frameCollapse(T, fx, true);
+  } finally {
+    const t = $("leap-theater");
+    if (t) t.remove();
+    meterEl.classList.remove("fusing");
+    if (!keepHidden) frameClearMeters();
+    delete stage.dataset.wild;
+  }
+  stage.dataset.phase = "fused";
+}
+
+async function runFrameSeparation(id) {
+  const clips = CONFIG.fusion[id], fx = CONFIG.leapFx;
+  const stage = $("wild-stage");
+  const meterEl = document.querySelector('.cmeter[data-chica="' + id + '"]');
+  cancelWildReaction();
+  stopStageClip();
+  stage.dataset.state = "idle";
+  stage.dataset.phase = "split";
+  $("fs-banner").hidden = true;
+  // los marcos siguen ocultos como en los giros gratis hasta que reaparecen al final
+  CHICA_IDS.forEach((c) => { const el = document.querySelector('.cmeter[data-chica="' + c + '"]'); if (el) { el.getAnimations().forEach((x) => x.cancel()); el.style.opacity = "0"; } });
+  $("cabinet").classList.remove("fs-mode"); // vuelve el acomodo normal: centro en medio
+  const T = buildTheater(id);
+  try {
+    const wsBox = leapBox(stage.querySelector(".ws-frame")), cBox = leapBox(meterEl.querySelector(".cframe"));
+    const lay = leapLayout(cBox);
+    T.base.src = clips.still || CONFIG.portraits[id];
+    await leapCopyCenter(T, $("ws-idle-video"), T.vIdle);
+    ltLoad(T.vMain, clips.separate, false);
+    const idleClip = pickFromPool("idle");
+    ltLoad(T.vSurp, idleClip, true);
+    await frameExpand(T, wsBox, lay, fx);
+    CHICA_IDS.forEach((c) => { const el = document.querySelector('.cmeter[data-chica="' + c + '"]'); if (el) el.style.opacity = ""; });
+    stopFusionCenter();
+    hideWildIdle();
+    // Desfusión: fundido corto desde el reposo de la fusión (encuadre algo distinto) y corre completa
+    stage.dataset.phase = "sep";
+    await ltSeek(T.vMain, 0);
+    ltShow(T, T.vMain, 320);
+    ltPlay(T.vMain);
+    await ltSeek(T.vSurp, 0);
+    await ltEnded(T.vMain, 0, 1);
+    // Termina en un primer plano de la Wild saludando: fundido al reposo de la Wild antes de encoger
+    stage.dataset.phase = "sep-end";
+    ltShow(T, T.vSurp, 520);
+    ltPlay(T.vSurp);
+    await sleep(850);
+    meterEl.classList.remove("fused");
+    stage.classList.remove("merging", "fusion");
+    $("ws-react-video").classList.remove("on");
+    const iv = $("ws-idle-video");
+    const isrc = realClipSrc(idleClip);
+    if (isrc) {
+      wildIdleCurrent = idleClip;
+      wildIdleIsExcited = false;
+      iv.loop = true;
+      if (iv.getAttribute("src") !== isrc) iv.src = isrc;
+      ltSeek(iv, (T.vSurp.currentTime || 0) + fx.shrink / 1000);
+      iv.classList.add("on");
+      ltPlay(iv);
+    }
+    stage.dataset.phase = "return";
+    await frameCollapse(T, fx, false);
+  } finally {
+    const t = $("leap-theater");
+    if (t) t.remove();
+    CHICA_IDS.forEach((c) => { const el = document.querySelector('.cmeter[data-chica="' + c + '"]'); if (el) el.style.opacity = ""; });
+    frameClearMeters();
+  }
+  stage.classList.remove("merging", "fusion");
+  stage.dataset.phase = "idle";
+}
+
 /* Centro durante los giros gratis de una chica con clips de fusión: reposo de la fusión en bucle
    (ws-idle-video) y, al ganar, "fusión feliz" una vez encima (ws-react-video) con fundido de vuelta al reposo. */
 let fcHappyTok = 0, fcHappyOn = false;
@@ -3711,13 +3906,17 @@ function init() {
   const fsn = parseInt(q.get("fsn"), 10);
   if (fsn > 0) CONFIG.freeSpins = fsn;
   const dbg = q.get("debug");
-  if (dbg === "meter" || dbg === "fs2" || dbg === "chips") {
+  if (dbg === "meter" || dbg === "fs2" || dbg === "chips" || dbg === "fsc2") {
     const T = CONFIG.meterThreshold;
     state.fs = null;
     if (dbg === "meter") {
       // Medidores en 4/5: la siguiente ficha activa los giros gratis. El siguiente giro trae 1 ficha segura.
       CHICA_IDS.forEach((id) => { state.meters[id] = T - 1; });
       state.debugChips = [null];
+    } else if (dbg === "fsc2") {
+      // Chica 2 en 4/5 y el siguiente giro trae su ficha: se llena y corre su fusión "todo en un cuadro".
+      state.meters = { chica1: Math.min(1, T - 1), chica2: T - 1, chica3: 0, chica4: Math.min(2, T - 1) };
+      state.debugChips = ["chica2"];
     } else if (dbg === "fs2") {
       // Chica 1 y Chica 3 en 4/5 y el siguiente giro trae una ficha de cada una: se llenan las dos juntas
       // y se fusionan una tras otra (Chica 1 con sus giros gratis, después Chica 3).
